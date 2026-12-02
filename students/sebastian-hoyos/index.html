@@ -11,6 +11,23 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="../../assets/style.css">
+
+<!-- When this page is opened on github.io, mark it so the rules below apply. -->
+<script>
+  if (location.hostname.endsWith("github.io")) {
+    document.documentElement.classList.add("on-github");
+  }
+</script>
+<style>
+  /* Shown only on github.io: the link to my own site on Cloudflare. */
+  .github-only { display: none; }
+  html.on-github .github-only { display: block; }
+  .contact-line { margin: 0 0 1rem; font-weight: 600; }
+  /* Rule: on github.io, never show a contact form or a chat box.
+     Give any future form or chat the class "contact-form" or "chat-box". */
+  html.on-github .contact-form,
+  html.on-github .chat-box { display: none !important; }
+</style>
 </head>
 <body>
 
@@ -45,6 +62,7 @@
     <main>
       <!-- EDIT 1 — and here -->
       <h1>Sebastian Hoyos</h1>
+      <p class="contact-line github-only"><a href="https://sebastian-hoyos.hoyos9195.workers.dev">Write to me, or ask my assistant ›</a></p>
 
       <!-- ===== EDIT 4 of 5 — one or two true sentences. Not a job title. ===== -->
       <p class="quote">
