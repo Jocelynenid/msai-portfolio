@@ -3,7 +3,7 @@
 // The page itself and its own files (photo, CV, pictures) are served straight
 // from this folder by Cloudflare's assets feature, so this code never sees them.
 //
-// This Worker does two things:
+// This Worker does three things:
 //
 // 1. The page loads two shared files from the class site:
 //      ../../assets/style.css and ../../assets/feedback.js
@@ -22,7 +22,20 @@
 //    The Resend key is saved in Cloudflare as RESEND_API_KEY. If anything goes wrong,
 //    the visitor sees "Something went wrong. Please try again."
 //
+// 3. POST /chat receives a message from the chat box in the corner of the page. It refuses
+//    an empty message, one over 500 characters, and an 11th message in one conversation (it
+//    counts the earlier messages the page sends along). A message that passes is sent to Google
+//    Gemini (model gemini-3.8-flash) together with the earlier messages of the conversation,
+//    and Gemini's answer, cut to at most 150 words, is sent back to the page. The Gemini key is saved in Cloudflare as
+//    GEMINI_API_KEY and is only ever used here, in this Worker: the page never sees it, and it
+//    is never put in an answer or in the log. Nothing is saved. If Google is busy (or the
+//    network blips) the Worker waits a moment and tries once more; if gemini-3.8-flash is still
+//    busy it tries gemini-3.6-flash once. The log records Google's error word (for example
+//    UNAVAILABLE). If anything goes wrong, the visitor sees "Something went wrong. Please try again."
+//
 // Everything else is 404.
+
+import { SYSTEM_PROMPT, OFF_TOPIC } from "./assistant.js";
 
 const CLASS_ASSETS = "https://rodolfocapdevilla-au.github.io/msai-portfolio/assets/";
 const SHARED_FILES = new Set(["style.css", "feedback.js"]);
@@ -38,6 +51,40 @@ const MAX_BODY_BYTES = 128 * 1024; // far more than a legal message can need
 const RESEND_URL = "https://api.resend.com/emails";
 const EMAIL_FROM = "onboarding@resend.dev";
 const SOMETHING_WRONG = "Something went wrong. Please try again.";
+
+// The three chat limits, all checked here in the Worker:
+const CHAT_MAX = 500; // longest visitor message, in characters
+const REPLY_MAX_WORDS = 150; // longest answer, in words
+const CHAT_MAX_MESSAGES = 10; // most visitor messages in one conversation
+const CONVERSATION_FULL =
+  "This conversation has reached its limit of 10 messages. Reload the page to start a new one.";
+
+const HISTORY_TEXT_MAX = 2000; // longest earlier assistant answer accepted back, in characters
+const REPLY_MAX = 2000; // longest answer passed back to the page, in characters (a second safety net)
+
+// How Google Gemini is asked (from Google's documentation for models.generateContent):
+// POST to the model's :generateContent address, the key in the x-goog-api-key header (never in
+// the address), the whole conversation in "contents", the rules in "system_instruction".
+const GEMINI_MODEL = "gemini-3.8-flash";
+// Tried once, only if GEMINI_MODEL is still busy after its own retry. Google lists it as a stable
+// model with no shutdown date (the previous generation of Flash), at the same price.
+const GEMINI_FALLBACK_MODEL = "gemini-3.6-flash";
+const GEMINI_MAX_OUTPUT_TOKENS = 1024; // keeps answers short and the cost small
+const GEMINI_THINKING_LEVEL = "low"; // "minimal" is not supported by this model and returns an error
+const GEMINI_TIMEOUT_MS = 10000; // how long to wait for one try (a normal answer takes a few seconds)
+// Google answers these when it is busy or briefly unavailable, so one more try can work.
+// Anything else (a bad key, a bad request) would fail the same way again, so it is not retried.
+const GEMINI_RETRY_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+const GEMINI_RETRY_PAUSE_MS = 1500; // short pause before the one retry (a little random time is added)
+const GEMINI_BLOCKED = new Set(["SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "RECITATION", "OTHER"]);
+// When Google's safety checks block a question, the visitor gets the same off-topic sentence.
+const CANT_ANSWER = OFF_TOPIC;
+
+// The off-topic sentence without capitals, punctuation or extra spaces, to spot it in a reply.
+function plainWords(text) {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+const OFF_TOPIC_WORDS = plainWords(OFF_TOPIC);
 
 function text(status, body, extraHeaders) {
   return new Response(body, {
@@ -253,12 +300,285 @@ async function handleContact(request, env) {
   return contactReply(request, 200, "Thank you!", ["Your message has been sent."]);
 }
 
+// Turn an answer into plain text: remove the formatting marks Gemini sometimes adds
+// (Markdown such as **bold**, # headings, `code`, [links](url), and any HTML tags), so the
+// chat box shows clean words instead of stray symbols. Line breaks are kept.
+function toPlainText(text) {
+  return text
+    .replace(/\r\n?/g, "\n")
+    .replace(/```[a-zA-Z0-9_-]*\n?/g, "") // code fence markers
+    .replace(/<\/?[a-zA-Z][^>]*>/g, "") // HTML tags
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1") // images -> their description
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, "$1 ($2)") // links -> "text (address)"
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]+/gm, "") // headings
+    .replace(/^[ \t]{0,3}>[ \t]?/gm, "") // quotes
+    .replace(/^[ \t]{0,3}([-*_])([ \t]*\1){2,}[ \t]*$/gm, "") // horizontal lines
+    .replace(/^([ \t]*)[*+][ \t]+/gm, "$1- ") // "* item" -> "- item"
+    .replace(/\*\*([^*\n]+)\*\*/g, "$1") // **bold**
+    .replace(/__([^_\n]+)__/g, "$1") // __bold__
+    .replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?=[^*\w]|$)/gm, "$1$2") // *italic*
+    .replace(/(^|[^_\w])_([^_\s][^_\n]*?)_(?=[^_\w]|$)/gm, "$1$2") // _italic_
+    .replace(/`([^`\n]+)`/g, "$1") // `code`
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// Keep an answer to at most `max` words. A longer one is cut at the end of its last full
+// sentence within the limit (if that keeps at least half of it), otherwise after `max` words
+// with "…" added. An answer within the limit is returned unchanged.
+function limitWords(text, max) {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= max) return text;
+  const cut = words.slice(0, max).join(" ");
+  let sentenceEnd = -1;
+  const ends = /[.!?]["')\]]*(?=\s|$)/g;
+  let match;
+  while ((match = ends.exec(cut)) !== null) sentenceEnd = match.index + match[0].length;
+  if (sentenceEnd >= cut.length / 2) return cut.slice(0, sentenceEnd);
+  return cut + "…";
+}
+
+// The chat box always gets JSON back.
+function chatReply(status, message, extra) {
+  return new Response(JSON.stringify({ ok: status === 200, message, ...extra }), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...(status === 405 ? { allow: "POST" } : {}),
+    },
+  });
+}
+
+// The earlier messages of the conversation, as sent by the page: [{ role, text }, ...].
+// Returns { turns } in the shape Gemini wants, { full } if the visitor has already sent
+// CHAT_MAX_MESSAGES messages, or { error }. Gemini needs the conversation to alternate between
+// the visitor ("user") and the assistant ("model"), so anything else is refused.
+function parseHistory(value) {
+  if (value === undefined || value === null) return { turns: [] };
+  if (!Array.isArray(value)) return { error: "The earlier messages are not valid." };
+
+  // Every earlier visitor message is followed by an answer, so half the list is the number of
+  // messages already sent. The new message would be one more.
+  if (Math.ceil(value.length / 2) >= CHAT_MAX_MESSAGES) return { full: true };
+
+  const turns = [];
+  for (let i = 0; i < value.length; i++) {
+    const item = value[i];
+    const role = i % 2 === 0 ? "user" : "model";
+    const text = item && typeof item.text === "string" ? item.text.trim() : "";
+    const limit = role === "user" ? CHAT_MAX : HISTORY_TEXT_MAX;
+    if (!item || item.role !== role || text === "" || characterCount(text) > limit) {
+      return { error: "The earlier messages are not valid." };
+    }
+    turns.push({ role, parts: [{ text }] });
+  }
+  if (turns.length % 2 !== 0) return { error: "The earlier messages are not valid." };
+  return { turns };
+}
+
+// Wait a little (plus up to half a second of random time, so many visitors do not retry together).
+function pause(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms + Math.floor(Math.random() * 500)));
+}
+
+// Google's error answers carry a short status word such as UNAVAILABLE or RESOURCE_EXHAUSTED.
+// Return it as " (WORD)" for the log, but only if it is a plain capital-letters word: nothing
+// else from Google's answer is ever logged.
+async function googleErrorWord(response) {
+  try {
+    const data = await response.json();
+    const word = data && data.error && data.error.status;
+    return typeof word === "string" && /^[A-Z_]{3,40}$/.test(word) ? ` (${word})` : "";
+  } catch (error) {
+    return "";
+  }
+}
+
+// A short, safe name for the kind of error (never its message, which could contain anything).
+function errorKind(error) {
+  const name = error && error.name;
+  return typeof name === "string" && /^[A-Za-z]{3,40}$/.test(name) ? name : "unknown";
+}
+
+// Ask one model. If allowed, and Google is busy or the network blips, wait a moment and ask that
+// model once more. Returns { response } on success, or { failed: true, busy, summary } where
+// "busy" (busy, slow or unreachable) means another model might still manage, and "summary"
+// is safe to put in the log.
+async function callGeminiModel(model, apiKey, body, allowRetry) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  let retried = false;
+  for (;;) {
+    let response;
+    try {
+      response = await fetch(url, {
+        method: "POST",
+        headers: {
+          "x-goog-api-key": apiKey, // the key travels only in this header, never in the address
+          "content-type": "application/json",
+        },
+        body,
+        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+      });
+    } catch (error) {
+      // Brief network trouble is worth one more try on the same model. A timeout is not (it
+      // already took the full wait), but a model that is too slow counts as busy, so the
+      // fallback model gets its turn.
+      const timedOut = error && (error.name === "TimeoutError" || error.name === "AbortError");
+      if (allowRetry && !retried && !timedOut) {
+        retried = true;
+        console.warn(`${model} could not be reached; trying once more`);
+        await pause(GEMINI_RETRY_PAUSE_MS);
+        continue;
+      }
+      return { failed: true, busy: true, summary: `error ${errorKind(error)}${retried ? " after one retry" : ""}` };
+    }
+    if (response.ok) return { response };
+
+    const word = await googleErrorWord(response);
+    const busy = GEMINI_RETRY_STATUSES.has(response.status);
+    if (allowRetry && !retried && busy) {
+      retried = true;
+      console.warn(`${model} is busy (status ${response.status}${word}); trying once more`);
+      await pause(GEMINI_RETRY_PAUSE_MS);
+      continue;
+    }
+    return { failed: true, busy, summary: `status ${response.status}${word}${retried ? " after one retry" : ""}` };
+  }
+}
+
+// Ask Gemini and return the answer text. Throws SendError if anything goes wrong.
+// Returns CANT_ANSWER if Gemini declined to answer (blocked by its safety checks).
+async function askGemini(env, history, message) {
+  const apiKey = env && env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new SendError("GEMINI_API_KEY is not set");
+  }
+
+  const body = JSON.stringify({
+    system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+    contents: [...history, { role: "user", parts: [{ text: message }] }],
+    generationConfig: {
+      maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+      thinkingConfig: { thinkingLevel: GEMINI_THINKING_LEVEL },
+    },
+  });
+
+  // The main model first (with its one retry). If it is still busy, the fallback model gets one
+  // try. Errors that would fail the same way again (a bad key, a bad request) are not passed on.
+  let result = await callGeminiModel(GEMINI_MODEL, apiKey, body, true);
+  if (result.failed && result.busy) {
+    console.warn(`${GEMINI_MODEL} is still busy; trying ${GEMINI_FALLBACK_MODEL}`);
+    const fallback = await callGeminiModel(GEMINI_FALLBACK_MODEL, apiKey, body, false);
+    if (fallback.failed) {
+      throw new SendError(`${GEMINI_MODEL}: ${result.summary}; ${GEMINI_FALLBACK_MODEL}: ${fallback.summary}`);
+    }
+    console.warn(`Answered by the fallback model ${GEMINI_FALLBACK_MODEL}`);
+    result = fallback;
+  } else if (result.failed) {
+    throw new SendError(`${GEMINI_MODEL}: ${result.summary}`);
+  }
+  const response = result.response;
+
+  let data;
+  try {
+    data = await response.json();
+  } catch (error) {
+    throw new SendError("Gemini's answer could not be read");
+  }
+
+  const candidate = data && Array.isArray(data.candidates) ? data.candidates[0] : undefined;
+  const parts = candidate && candidate.content && Array.isArray(candidate.content.parts) ? candidate.content.parts : [];
+  const answer = parts
+    .filter((part) => part && typeof part.text === "string" && part.thought !== true)
+    .map((part) => part.text)
+    .join("")
+    .trim();
+
+  if (answer === "") {
+    const blockReason = data && data.promptFeedback && data.promptFeedback.blockReason;
+    const finishReason = candidate && candidate.finishReason;
+    if (blockReason || GEMINI_BLOCKED.has(finishReason)) {
+      return CANT_ANSWER;
+    }
+    throw new SendError("Gemini returned no text");
+  }
+  // If the model gave the off-topic sentence but added anything around it (or changed its
+  // capitals or punctuation), send exactly the sentence and nothing else.
+  if (plainWords(answer).includes(OFF_TOPIC_WORDS)) {
+    return OFF_TOPIC;
+  }
+  const plain = toPlainText(answer);
+  if (plain === "") {
+    throw new SendError("Gemini's answer had no words once formatting was removed");
+  }
+  return Array.from(limitWords(plain, REPLY_MAX_WORDS)).slice(0, REPLY_MAX).join("");
+}
+
+async function handleChat(request, env) {
+  if (request.method !== "POST") {
+    return chatReply(405, "This address only accepts chat messages.");
+  }
+
+  const body = await readBody(request);
+  if (body.tooBig) {
+    return chatReply(413, "Message refused.", { details: ["The message is too large."] });
+  }
+
+  const contentType = (request.headers.get("content-type") || "").toLowerCase();
+  const fields = parseFields(contentType, body.text);
+  if (fields === undefined) {
+    return chatReply(415, "Message refused.", { details: ["The message was sent in a format this page does not accept."] });
+  }
+  if (fields === null) {
+    return chatReply(400, "Message refused.", { details: ["The message could not be read."] });
+  }
+
+  const value = fields.message;
+  const message = typeof value === "string" ? value.trim() : "";
+  if (message === "") {
+    return chatReply(400, "Message refused.", { details: ["Message is empty."] });
+  }
+  if (characterCount(message) > CHAT_MAX) {
+    return chatReply(400, "Message refused.", {
+      details: [`Message is too long: the limit is ${CHAT_MAX.toLocaleString("en-US")} characters.`],
+    });
+  }
+
+  const history = parseHistory(fields.history);
+  if (history.full) {
+    return chatReply(400, "Message refused.", { details: [CONVERSATION_FULL] });
+  }
+  if (history.error) {
+    return chatReply(400, "Message refused.", { details: [history.error] });
+  }
+
+  let reply;
+  try {
+    reply = await askGemini(env, history.turns, message);
+  } catch (error) {
+    // Log only what is safe: our own wording, or just the kind of error (never the key or
+    // anyone's message). The visitor is told nothing more.
+    console.error(
+      "Chat answer failed:",
+      error instanceof SendError ? error.message : (error && error.name) || "unknown error"
+    );
+    return chatReply(502, SOMETHING_WRONG);
+  }
+
+  return chatReply(200, "Message received.", { reply });
+}
+
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
 
     if (pathname === "/contact") {
       return handleContact(request, env);
+    }
+
+    if (pathname === "/chat") {
+      return handleChat(request, env);
     }
 
     if (request.method !== "GET" && request.method !== "HEAD") {
