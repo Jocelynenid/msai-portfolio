@@ -16,14 +16,14 @@
 ## Class 6.1
 
 ### My live address
-- MY-ADDRESS (workers.dev address — set after deploy with npx wrangler deploy)
+- https://prih-bukhari.prihbukhari.workers.dev/
 
 ### Finished so far
 - PR #149 open (https://github.com/rodolfocapdevilla-au/msai-portfolio/pull/149), branch student/prih-bukhari, one commit cdd0875 "Add Prih Bukhari page".
 - 5.1 submitted on Moodle Dec 1, 6:49 PM (text box = PR URL only).
-- 6.1 code done (no deploy yet): wrangler.jsonc, .assetsignore, .gitignore, src/index.js (contact form + chatbot), knowledge/vision.md and knowledge/voice.md (my own versions, not the professor's), contact form + Turnstile widget + honeypot and bottom-right chat box added to index.html, "Write to me, or ask my assistant ›" link shown only on github.io. Chatbot model: gemini-3.8-flash. Four Cloudflare secrets to set at deploy: RESEND_API_KEY, TURNSTILE_SECRET, CONTACT_TO, GEMINI_API_KEY. Turnstile site key and live address still placeholders (PASTE-YOUR-SITE-KEY, MY-ADDRESS).
+- 6.1 code done (no deploy yet): wrangler.jsonc, .assetsignore, .gitignore, src/index.js (contact form + chatbot), knowledge/vision.md and knowledge/voice.md (my own versions, not the professor's), contact form + Turnstile widget + honeypot and bottom-right chat box added to index.html, "Write to me, or ask my assistant ›" link shown only on github.io. Chatbot model: gemini-3.8-flash. Four Cloudflare secrets to set at deploy: RESEND_API_KEY, TURNSTILE_SECRET, CONTACT_TO, GEMINI_API_KEY. Turnstile site key and live address are set.
 
 ### Next step
-- Set the four Cloudflare secrets, replace PASTE-YOUR-SITE-KEY with the real Turnstile site key, deploy with npx wrangler deploy, put the real workers.dev address in "my live address" above and in the page link, run the four chatbot attacks and the form attack tests, take contact.png, secrets.png, chat.png and refusal.png, write REPORT.md, submit 6.1 on Moodle.
+- Set the four Cloudflare secrets, deploy with npx wrangler deploy (Turnstile site key and workers.dev address are now set), run the four chatbot attacks and the form attack tests, take contact.png, secrets.png, chat.png and refusal.png, write REPORT.md, submit 6.1 on Moodle.
 
 Dec 2, 2026: Cloudflare build settings fixed (production branch student/prih-bukhari, root students/prih-bukhari) — this commit triggers the rebuild.
