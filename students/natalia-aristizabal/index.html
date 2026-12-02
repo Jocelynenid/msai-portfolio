@@ -34,6 +34,26 @@
   .on-github-io .contact-form,
   .on-github-io .chat-box,
   .on-github-io [data-hide-on-github]{display:none !important}
+  /* Contact form (hidden on github.io by the rule above) */
+  .contact-form{display:grid;gap:14px;max-width:560px}
+  .contact-form label{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--ink)}
+  .contact-form input,.contact-form textarea{font:inherit;font-weight:400;font-size:15px;color:var(--ink);
+    background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}
+  .contact-form textarea{min-height:140px;resize:vertical}
+  .contact-form input:focus,.contact-form textarea:focus{outline:2px solid var(--blue);outline-offset:1px;border-color:var(--blue)}
+  .contact-form button{justify-self:start;font:inherit;font-weight:700;color:#fff;background:var(--blue);
+    border:0;border-radius:var(--r);padding:10px 22px;cursor:pointer}
+  .contact-form button:hover{background:var(--blue-dark)}
+  .contact-form button:disabled{opacity:.6;cursor:wait}
+  .contact-form[hidden]{display:none}
+  .contact-form .hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+  .contact-note{margin:0;max-width:560px;padding:12px 14px;border-radius:var(--r);font-size:15px}
+  .contact-note:focus{outline:none}
+  #contact-thanks{background:#E8F6EF;color:#1D5E45;border:1px solid #BFE3D1}
+  #contact-error{background:#FDECEA;color:#8A2A20;border:1px solid #F4C7C1;margin-top:12px}
+  /* Without JavaScript the server sends the visitor back to #contact-thanks or #contact-error */
+  #contact-thanks:target,#contact-error:target{display:block}
+  #contact:has(#contact-thanks:target) .contact-form{display:none}
 </style>
 </head>
 <body>
@@ -128,6 +148,30 @@
         </div>
       </div>
 
+      <!-- Contact form: hidden on github.io. It posts to /api/contact, which emails it to me (src/index.js).
+           contact.js sends it without leaving the page and shows the thank-you where the form was. -->
+      <section id="contact" data-hide-on-github>
+        <h2>Contact</h2>
+        <form class="contact-form" action="/api/contact" method="post">
+          <label>Name
+            <input type="text" name="name" autocomplete="name" maxlength="100" required>
+          </label>
+          <label>Email
+            <input type="email" name="email" autocomplete="email" maxlength="200" required>
+          </label>
+          <label>Message
+            <textarea name="message" maxlength="3000" required></textarea>
+          </label>
+          <!-- Anti-spam: people never see this box; robots fill it in and their message is dropped -->
+          <div class="hp" aria-hidden="true">
+            <label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+          </div>
+          <button type="submit">Send</button>
+        </form>
+        <p id="contact-thanks" class="contact-note" tabindex="-1" role="status" hidden>Thank you! Your message was sent. I will write back soon.</p>
+        <p id="contact-error" class="contact-note" role="alert" hidden>Something went wrong. Please try again</p>
+      </section>
+
       <footer>
         MS in Artificial Intelligence · Atlantis University
       </footer>
@@ -137,6 +181,7 @@
 </div>
 
 <script src="bacteria.js" defer></script>
+<script src="contact.js" defer></script>
 <script src="../../assets/feedback.js" defer></script>
 </body>
 </html>
