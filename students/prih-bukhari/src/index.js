@@ -244,7 +244,7 @@ ${VOICE_TEXT}`;
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: systemInstruction }] },
       contents,
-      generationConfig: { temperature: 0.3, maxOutputTokens: 300 },
+      generationConfig: { temperature: 0.3, maxOutputTokens: 2048 },
     }),
   });
 
