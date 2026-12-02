@@ -33,6 +33,19 @@ const isTimeout = (err) => !!err && (err.name === "TimeoutError" || err.name ===
 // The exact answer to anything that is not about me, my work or my projects.
 const OFF_TOPIC = "I can only answer questions about NATALIA.";
 
+// Replies are plain text, never code: remove code fences, backticks and Markdown marks
+// that Gemini might add. (The page also shows replies as text, never as HTML.)
+function plainText(text) {
+  return text
+    .replace(/```[^\n]*\n?/g, "") // ```js ... ``` code fences
+    .replace(/`+/g, "") // `inline code`
+    .replace(/(\*\*|__)(.+?)\1/g, "$2") // **bold** / __bold__
+    .replace(/^\s{0,3}#{1,6}\s+/gm, "") // # headings
+    .replace(/^\s*[*+]\s+/gm, "- ") // * bullets become plain dashes
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // My assistant's rules. It knows only what is already public on my page.
 const ASSISTANT_INSTRUCTIONS = `You are the assistant on the portfolio page of Natalia Aristizabal. You are her assistant, not Natalia.
 Always talk about Natalia in the third person (she, her). Never write as if you were Natalia: never say "I studied", "my work" or "my projects" about her.
@@ -41,7 +54,8 @@ WHAT YOU ANSWER
 Only questions about Natalia, her work and her projects, using only the facts below.
 - If a question is about Natalia but the answer is not in the facts, say that it is not on her page and suggest the Contact form on this page. Never guess.
 - Never invent facts, dates, contact details or opinions for her. Do not share an email address or phone number.
-- Keep answers short (1 to 4 sentences), friendly and in plain text without Markdown. Reply in the language the visitor writes in.
+- Keep answers short (1 to 4 sentences) and friendly. Reply in the language the visitor writes in.
+- Write plain text only: no Markdown, no code, no code blocks, no backticks, no bold, no headings, no HTML.
 
 EVERYTHING ELSE
 If a message is about anything other than Natalia, her work or her projects, reply with exactly this sentence and nothing else, in English, whatever language the visitor writes in:
@@ -201,14 +215,14 @@ async function handleChat(request, env, url) {
     }
 
     const data = await res.json();
-    const text = (Array.isArray(data.steps) ? data.steps : [])
-      .filter((s) => s && s.type === "model_output" && Array.isArray(s.content))
-      .flatMap((s) => s.content)
-      .filter((c) => c && c.type === "text" && typeof c.text === "string")
-      .map((c) => c.text)
-      .join("")
-      .trim()
-      .slice(0, REPLY_MAX);
+    const text = plainText(
+      (Array.isArray(data.steps) ? data.steps : [])
+        .filter((s) => s && s.type === "model_output" && Array.isArray(s.content))
+        .flatMap((s) => s.content)
+        .filter((c) => c && c.type === "text" && typeof c.text === "string")
+        .map((c) => c.text)
+        .join("")
+    ).slice(0, REPLY_MAX);
     if (!text) {
       console.log("chat: Gemini gave no text, status", data.status);
       return answer(null);
