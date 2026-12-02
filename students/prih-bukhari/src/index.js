@@ -254,7 +254,7 @@ ${VOICE_TEXT}`;
     return json({ error: "The assistant has reached its daily limit. Please try again tomorrow." }, 429);
   }
   if (!geminiRes.ok) {
-    return json({ error: "Something went wrong. Please try again." }, 500);
+    return json({ error: `Something went wrong (Gemini ${geminiRes.status}). Please try again.` }, 500);
   }
 
   const data = await geminiRes.json();
@@ -264,7 +264,7 @@ ${VOICE_TEXT}`;
     .join("")
     .trim();
   if (!reply) {
-    return json({ error: "Something went wrong. Please try again." }, 500);
+    return json({ error: "Something went wrong (no reply text). Please try again." }, 500);
   }
   // No reply longer than 150 words.
   reply = truncateWords(reply, MAX_CHAT_WORDS);
