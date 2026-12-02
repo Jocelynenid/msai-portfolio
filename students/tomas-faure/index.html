@@ -22,6 +22,7 @@
   .on-github .contact-form, .on-github .chat-box { display: none !important; }
   .contact-form input, .contact-form textarea { width: 100%; max-width: 32rem; padding: .6rem; font: inherit; box-sizing: border-box; }
   .contact-form label { font-weight: 600; }
+  .contact-form .cf-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
   .contact-form button { padding: .6rem 1.4rem; font: inherit; font-weight: 600; cursor: pointer; }
 </style>
 </head>
@@ -126,6 +127,10 @@
           <input id="cf-email" name="email" type="email" required autocomplete="email"></p>
         <p><label for="cf-message">Message</label><br>
           <textarea id="cf-message" name="message" rows="6" required></textarea></p>
+        <div class="cf-trap" aria-hidden="true">
+          <label for="cf-website">Leave this box empty</label>
+          <input id="cf-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
         <div class="cf-turnstile" data-sitekey="0x4AAAAAAGb6qU6Fj_JrPr9S"></div>
         <p><button type="submit">Send</button></p>
       </form>

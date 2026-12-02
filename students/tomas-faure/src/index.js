@@ -33,6 +33,12 @@ async function handleContact(request, env) {
   }
 
   const form = await request.formData();
+
+  // Honeypot: a person never sees this box. If it is filled, it is a robot.
+  // Answer as if it worked, so the robot does not learn it was caught.
+  if (String(form.get("website") || "").trim() !== "") {
+    return new Response(null, { status: 303, headers: { Location: "/?sent=1#contact" } });
+  }
   const name = String(form.get("name") || "").trim();
   const email = String(form.get("email") || "").trim();
   const message = String(form.get("message") || "").trim();
