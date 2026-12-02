@@ -17,14 +17,13 @@ const EMAIL_RE = /^[^\s@<>,;"]+@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
 // steps[type=model_output].content[type=text].text
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
 const GEMINI_MODEL = "gemini-3.8-flash";
-// Backup, used only when gemini-3.8-flash is still busy after the retries.
-// Another stable Google model; it keeps Google's default thinking level.
+// Backup: another stable Google model; it keeps Google's default thinking level.
 const BACKUP_MODEL = "gemini-3.6-flash";
 const CHAT_MAX = 500; // same limit as the chat box
 const REPLY_MAX = 4000;
-// When Google is busy ("high demand"), wait and try again, up to 2 more times.
-const BUSY_STATUSES = new Set([500, 503, 504]);
-const RETRY_WAITS_MS = [1000, 2000];
+// gemini-3.8-flash is asked only once (the free plan allows 20 questions a day).
+// If it is busy (500, 503, 504) or has used up its limit (429), go straight to the backup.
+const USE_BACKUP_STATUSES = new Set([429, 500, 503, 504]);
 
 // The exact answer to anything that is not about me, my work or my projects.
 const OFF_TOPIC = "I can only answer questions about NATALIA.";
@@ -172,14 +171,8 @@ async function handleChat(request, env, url) {
       });
 
     let res = await askGemini(GEMINI_MODEL, { thinking_level: "low", max_output_tokens: 1024 });
-    for (const wait of RETRY_WAITS_MS) {
-      if (!BUSY_STATUSES.has(res.status)) break;
-      console.log("chat: Gemini busy (" + res.status + "), trying again in " + wait + " ms");
-      await new Promise((resolve) => setTimeout(resolve, wait));
-      res = await askGemini(GEMINI_MODEL, { thinking_level: "low", max_output_tokens: 1024 });
-    }
-    if (BUSY_STATUSES.has(res.status)) {
-      console.log("chat: " + GEMINI_MODEL + " still busy, using backup model " + BACKUP_MODEL);
+    if (USE_BACKUP_STATUSES.has(res.status)) {
+      console.log("chat: " + GEMINI_MODEL + " answered " + res.status + ", using backup model " + BACKUP_MODEL);
       res = await askGemini(BACKUP_MODEL, { max_output_tokens: 1024 });
     }
     // Google's reason goes only to my private Cloudflare log (npx wrangler tail), never to
