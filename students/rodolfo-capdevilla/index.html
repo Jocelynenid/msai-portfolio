@@ -46,6 +46,9 @@
       <!-- EDIT 1 — and here -->
       <h1>Rodolfo Capdevilla</h1>
 
+      <!-- Shown only when this page is opened on github.io (see the script at the bottom) -->
+      <p class="only-on-github" hidden><a href="https://rodolfo-capdevilla.cloudflare-mario-roldan.workers.dev/">Write to me, or ask my assistant ›</a></p>
+
       <!-- ===== EDIT 4 of 5 — one or two true sentences. Not a job title. ===== -->
       <p class="quote">
         I am a scientist with ten years of experience doing research in high energy physics. Studying particle collider data brought me to the worlds of Machine Learning and AI. I now teach AI at Atlantis University; from simple workflows and agents to deep learning.
@@ -112,6 +115,17 @@
   </div>
 </div>
 
+<script>
+  // On github.io: show what has class "only-on-github", hide what has class "hide-on-github".
+  // Put "hide-on-github" on any contact form or chat box, so it only appears on the Cloudflare page.
+  (function () {
+    var h = location.hostname;
+    if (h === "github.io" || h.slice(-10) === ".github.io") {
+      document.querySelectorAll(".only-on-github").forEach(function (el) { el.hidden = false; });
+      document.querySelectorAll(".hide-on-github").forEach(function (el) { el.hidden = true; });
+    }
+  })();
+</script>
 <script src="../../assets/feedback.js" defer></script>
 </body>
 </html>
