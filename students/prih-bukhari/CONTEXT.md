@@ -25,3 +25,5 @@
 
 ### Next step
 - Set the four Cloudflare secrets, replace PASTE-YOUR-SITE-KEY with the real Turnstile site key, deploy with npx wrangler deploy, put the real workers.dev address in "my live address" above and in the page link, run the four chatbot attacks and the form attack tests, take contact.png, secrets.png, chat.png and refusal.png, write REPORT.md, submit 6.1 on Moodle.
+
+Dec 2, 2026: Cloudflare build settings fixed (production branch student/prih-bukhari, root students/prih-bukhari) — this commit triggers the rebuild.
