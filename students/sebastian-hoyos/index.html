@@ -296,6 +296,10 @@
     var sendBtn = form.querySelector("button[type=submit]");
     var widget = form.querySelector(".chat-turnstile");
     var SOMETHING_WRONG = "Something went wrong. Please try again";
+    var TOO_SLOW = "That took too long. Please try again.";
+    // The page's own time limit: a bit longer than the Worker's 25 seconds,
+    // so the Worker's short message normally arrives first.
+    var PAGE_TIME_LIMIT_MS = 30000;
     var conversation = ""; // signed ticket from the server: how many messages are used
 
     function setOpen(open) {
@@ -325,10 +329,12 @@
       if (conversation) body.append("conversation", conversation);
       input.value = "";
       sendBtn.disabled = true;
-      var typing = addMessage("…", "bot typing");
+      var typing = addMessage("Thinking…", "bot typing");
       var limitReached = false;
+      var stopWaiting = new AbortController();
+      var timer = setTimeout(function () { stopWaiting.abort(); }, PAGE_TIME_LIMIT_MS);
       try {
-        var res = await fetch(form.action, { method: "POST", body: body });
+        var res = await fetch(form.action, { method: "POST", body: body, signal: stopWaiting.signal });
         var reply = (await res.text()).trim();
         typing.remove();
         if (res.ok && reply) {
@@ -344,8 +350,9 @@
         }
       } catch (e) {
         typing.remove();
-        addMessage(SOMETHING_WRONG, "bot error");
+        addMessage(e && e.name === "AbortError" ? TOO_SLOW : SOMETHING_WRONG, "bot error");
       } finally {
+        clearTimeout(timer);
         // A Turnstile pass works only once: get a fresh one for the next message.
         if (window.turnstile) window.turnstile.reset(widget);
         if (limitReached) {

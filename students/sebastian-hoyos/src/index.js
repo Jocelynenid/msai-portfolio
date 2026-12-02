@@ -30,6 +30,11 @@ const SOMETHING_WRONG = "Something went wrong. Please try again";
 // and only ever used here on the Worker; the page never sees it.
 const GEMINI_MODEL = "gemini-3.8-flash";
 const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
+// Speed settings (Google docs for gemini-3.8-flash: lowest thinking level is "low";
+// "minimal" returns an error; thinking tokens count toward maxOutputTokens).
+const GEMINI_TIME_LIMIT_MS = 25000; // stop waiting for Gemini after 25 seconds
+const GEMINI_THINKING_LEVEL = "LOW";
+const GEMINI_MAX_OUTPUT_TOKENS = 768; // was 1024; still room for a 150-word reply after a little thinking
 const MAX_CHAT_MESSAGE = 500;
 const MAX_REPLY_WORDS = 150;
 const CHAT_UNAVAILABLE = "Sorry, my assistant can't answer right now. Please try again later.";
@@ -289,8 +294,13 @@ async function askGemini(env, message) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: CHAT_INSTRUCTIONS }] },
         contents: [{ role: "user", parts: [{ text: message }] }],
-        generationConfig: { maxOutputTokens: 1024 },
+        generationConfig: {
+          maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
+          thinkingConfig: { thinkingLevel: GEMINI_THINKING_LEVEL },
+        },
       }),
+      // Give up after 25 seconds, so the visitor gets the short message quickly.
+      signal: AbortSignal.timeout(GEMINI_TIME_LIMIT_MS),
     });
 
     if (!res.ok) {
@@ -312,8 +322,12 @@ async function askGemini(env, message) {
       console.log("chat failed: empty answer (" + why + ")");
     }
     return answer;
-  } catch {
-    console.log("chat failed: could not reach Gemini");
+  } catch (err) {
+    if (err && (err.name === "TimeoutError" || err.name === "AbortError")) {
+      console.log("chat failed: Gemini took longer than " + GEMINI_TIME_LIMIT_MS / 1000 + " seconds");
+    } else {
+      console.log("chat failed: could not reach Gemini");
+    }
     return "";
   }
 }
