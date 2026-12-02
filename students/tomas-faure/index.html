@@ -20,6 +20,9 @@
   .only-github { display: none; }
   .on-github .only-github { display: block; }
   .on-github .contact-form, .on-github .chat-box { display: none !important; }
+  .contact-form input, .contact-form textarea { width: 100%; max-width: 32rem; padding: .6rem; font: inherit; box-sizing: border-box; }
+  .contact-form label { font-weight: 600; }
+  .contact-form button { padding: .6rem 1.4rem; font: inherit; font-weight: 600; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -114,6 +117,25 @@
           </ul>
         </div>
       </div>
+
+      <h2 id="contact">Contact</h2>
+      <form class="contact-form" action="/api/contact" method="post">
+        <p><label for="cf-name">Name</label><br>
+          <input id="cf-name" name="name" type="text" required autocomplete="name"></p>
+        <p><label for="cf-email">Email</label><br>
+          <input id="cf-email" name="email" type="email" required autocomplete="email"></p>
+        <p><label for="cf-message">Message</label><br>
+          <textarea id="cf-message" name="message" rows="6" required></textarea></p>
+        <div class="cf-turnstile" data-sitekey="0x4AAAAAAGb6qU6Fj_JrPr9S"></div>
+        <p><button type="submit">Send</button></p>
+      </form>
+      <p id="cf-thanks" class="contact-form" hidden><strong>Thank you! Your message was sent.</strong></p>
+      <script>
+        if (location.search.indexOf("sent=1") !== -1) {
+          document.getElementById("cf-thanks").hidden = false;
+        }
+      </script>
+      <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
       <footer>
         MS in Artificial Intelligence · Atlantis University
