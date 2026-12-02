@@ -51,7 +51,10 @@
     var body = new FormData();
     body.append("message", text);
 
-    fetch(form.action, { method: "POST", body: body, headers: { Accept: "application/json" } })
+    var options = { method: "POST", body: body, headers: { Accept: "application/json" } };
+    // My Worker answers within 25 seconds; if nothing comes back in 35, show the error.
+    if (window.AbortSignal && AbortSignal.timeout) options.signal = AbortSignal.timeout(35000);
+    fetch(form.action, options)
       .then(function (r) { if (!r.ok) throw new Error("not ok"); return r.json(); })
       .then(function (j) {
         if (!j || typeof j.reply !== "string" || !j.reply.trim()) throw new Error("no reply");

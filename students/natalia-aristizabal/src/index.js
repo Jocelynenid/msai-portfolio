@@ -24,6 +24,11 @@ const REPLY_MAX = 4000;
 // gemini-3.8-flash is asked only once (the free plan allows 20 questions a day).
 // If it is busy (500, 503, 504) or has used up its limit (429), go straight to the backup.
 const USE_BACKUP_STATUSES = new Set([429, 500, 503, 504]);
+// Time limit: the visitor gets an answer, or the error message, within 25 seconds.
+// gemini-3.8-flash gets up to 10 of them; if it is slower, the backup gets the rest.
+const CHAT_TIME_LIMIT_MS = 25000;
+const MAIN_MODEL_TIME_MS = 10000;
+const isTimeout = (err) => !!err && (err.name === "TimeoutError" || err.name === "AbortError");
 
 // The exact answer to anything that is not about me, my work or my projects.
 const OFF_TOPIC = "I can only answer questions about NATALIA.";
@@ -154,7 +159,8 @@ async function handleChat(request, env, url) {
       return answer(null);
     }
 
-    const askGemini = (model, generation_config) =>
+    const deadline = Date.now() + CHAT_TIME_LIMIT_MS;
+    const askGemini = (model, generation_config, timeLimitMs) =>
       fetch(GEMINI_URL, {
         method: "POST",
         headers: {
@@ -168,12 +174,24 @@ async function handleChat(request, env, url) {
           generation_config,
           store: false, // Google does not keep visitors' messages
         }),
+        signal: AbortSignal.timeout(timeLimitMs), // stop waiting after this many milliseconds
       });
 
-    let res = await askGemini(GEMINI_MODEL, { thinking_level: "low", max_output_tokens: 1024 });
-    if (USE_BACKUP_STATUSES.has(res.status)) {
-      console.log("chat: " + GEMINI_MODEL + " answered " + res.status + ", using backup model " + BACKUP_MODEL);
-      res = await askGemini(BACKUP_MODEL, { max_output_tokens: 1024 });
+    let res = null;
+    try {
+      res = await askGemini(GEMINI_MODEL, { thinking_level: "low", max_output_tokens: 1024 }, MAIN_MODEL_TIME_MS);
+    } catch (err) {
+      if (!isTimeout(err)) throw err;
+      console.log("chat: " + GEMINI_MODEL + " took more than " + MAIN_MODEL_TIME_MS / 1000 + " s");
+    }
+    if (!res || USE_BACKUP_STATUSES.has(res.status)) {
+      const timeLeft = deadline - Date.now();
+      if (timeLeft < 2000) {
+        console.log("chat: no time left for the backup model");
+        return answer(null);
+      }
+      console.log("chat: " + GEMINI_MODEL + (res ? " answered " + res.status : " was too slow") + ", using backup model " + BACKUP_MODEL);
+      res = await askGemini(BACKUP_MODEL, { max_output_tokens: 1024 }, timeLeft);
     }
     // Google's reason goes only to my private Cloudflare log (npx wrangler tail), never to
     // the visitor. Google's error text does not contain the key.
@@ -199,7 +217,8 @@ async function handleChat(request, env, url) {
     if (/only answer questions about natalia/i.test(text)) return answer(OFF_TOPIC);
     return answer(text);
   } catch (err) {
-    console.log("chat: error", String(err).slice(0, 300));
+    if (isTimeout(err)) console.log("chat: Google took more than " + CHAT_TIME_LIMIT_MS / 1000 + " s in total");
+    else console.log("chat: error", String(err).slice(0, 300));
     return answer(null);
   }
 }
