@@ -26,19 +26,22 @@ export default {
   },
 };
 
+const WRONG = "Something went wrong. Please try again";
+
 async function handleContact(request, env) {
-  if (!env.TURNSTILE_SECRET) return text("The contact form is not set up yet.", 503);
+  // All three secrets must be set on the Worker.
+  if (!env.TURNSTILE_SECRET || !env.RESEND_API_KEY || !env.CONTACT_TO) return text(WRONG, 503);
 
   let form;
   try {
     form = await request.formData();
   } catch {
-    return text("That form could not be read.", 400);
+    return text(WRONG, 400);
   }
 
   // 1. Check the Turnstile token with Cloudflare. Refuse if it fails.
   const token = String(form.get("cf-turnstile-response") || "");
-  if (!token) return text("Please complete the check and try again.", 403);
+  if (!token) return text(WRONG, 403);
 
   let verdict;
   try {
@@ -52,30 +55,45 @@ async function handleContact(request, env) {
     });
     verdict = await check.json();
   } catch {
-    return text("The check could not be completed. Please try again.", 502);
+    return text(WRONG, 502);
   }
-  if (!verdict.success) return text("The check failed. Please try again.", 403);
+  if (!verdict.success) return text(WRONG, 403);
 
   // 2. Refuse if the hidden box was filled in (only a robot does that).
-  if (String(form.get("website") || "").trim() !== "") {
-    return text("Message refused.", 400);
-  }
+  if (String(form.get("website") || "").trim() !== "") return text(WRONG, 400);
 
   // 3. Refuse if any of the three boxes is empty.
   const name = String(form.get("name") || "").trim();
   const email = String(form.get("email") || "").trim();
   const message = String(form.get("message") || "").trim();
-  if (!name || !email || !message) {
-    return text("Please fill in name, email and message.", 400);
-  }
+  if (!name || !email || !message) return text(WRONG, 400);
 
   // 4. Refuse if a box is too long.
-  if (name.length > 100) return text("The name is too long (100 characters at most).", 400);
-  if (email.length > 200) return text("The email is too long (200 characters at most).", 400);
-  if (message.length > 5000) return text("The message is too long (5,000 characters at most).", 400);
+  if (name.length > 100 || email.length > 200 || message.length > 5000) return text(WRONG, 400);
 
-  // All checks passed. No email is sent yet.
-  return text("OK: all checks passed. (No email is sent yet.)", 200);
+  // 5. Send the email with Resend: plain text, only to env.CONTACT_TO,
+  //    and Reply-To is the visitor's email.
+  try {
+    const sent = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + env.RESEND_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: "onboarding@resend.dev",
+        to: [env.CONTACT_TO],
+        reply_to: email,
+        subject: "New message from " + name.replace(/[\r\n]+/g, " "),
+        text: "From: " + name + " <" + email + ">\n\n" + message,
+      }),
+    });
+    if (!sent.ok) return text(WRONG, 502);
+  } catch {
+    return text(WRONG, 502);
+  }
+
+  return text("OK", 200);
 }
 
 function text(body, status) {

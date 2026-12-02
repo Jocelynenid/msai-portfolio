@@ -132,13 +132,34 @@
           <input id="cf-website" name="website" type="text" tabindex="-1" autocomplete="off">
         </div>
         <div class="cf-turnstile" data-sitekey="0x4AAAAAAGb6qU6Fj_JrPr9S"></div>
+        <p id="cf-error" role="alert" hidden><strong>Something went wrong. Please try again</strong></p>
         <p><button type="submit">Send</button></p>
       </form>
-      <p id="cf-thanks" class="contact-form" hidden><strong>Thank you! Your message was sent.</strong></p>
       <script>
-        if (location.search.indexOf("sent=1") !== -1) {
-          document.getElementById("cf-thanks").hidden = false;
-        }
+        // Send the form without leaving the page; show a thank-you where the form was.
+        var cf = document.querySelector("form.contact-form");
+        cf.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var button = cf.querySelector("button");
+          var error = document.getElementById("cf-error");
+          error.hidden = true;
+          button.disabled = true;
+          fetch(cf.action, { method: "POST", body: new FormData(cf) })
+            .then(function (res) {
+              if (!res.ok) throw new Error("failed");
+              var thanks = document.createElement("p");
+              thanks.className = "contact-form";
+              var strong = document.createElement("strong");
+              strong.textContent = "Thank you! Your message was sent.";
+              thanks.appendChild(strong);
+              cf.replaceWith(thanks);
+            })
+            .catch(function () {
+              error.hidden = false;
+              button.disabled = false;
+              if (window.turnstile) window.turnstile.reset();
+            });
+        });
       </script>
       <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 
