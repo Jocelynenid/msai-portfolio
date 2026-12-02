@@ -27,61 +27,55 @@ export default {
 };
 
 async function handleContact(request, env) {
-  // The three secrets must be set on the Worker.
-  if (!env.RESEND_API_KEY || !env.TURNSTILE_SECRET || !env.CONTACT_TO) {
-    return text("The contact form is not set up yet.", 503);
+  if (!env.TURNSTILE_SECRET) return text("The contact form is not set up yet.", 503);
+
+  let form;
+  try {
+    form = await request.formData();
+  } catch {
+    return text("That form could not be read.", 400);
   }
 
-  const form = await request.formData();
+  // 1. Check the Turnstile token with Cloudflare. Refuse if it fails.
+  const token = String(form.get("cf-turnstile-response") || "");
+  if (!token) return text("Please complete the check and try again.", 403);
 
-  // Honeypot: a person never sees this box. If it is filled, it is a robot.
-  // Answer as if it worked, so the robot does not learn it was caught.
+  let verdict;
+  try {
+    const check = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      body: new URLSearchParams({
+        secret: env.TURNSTILE_SECRET,
+        response: token,
+        remoteip: request.headers.get("CF-Connecting-IP") || "",
+      }),
+    });
+    verdict = await check.json();
+  } catch {
+    return text("The check could not be completed. Please try again.", 502);
+  }
+  if (!verdict.success) return text("The check failed. Please try again.", 403);
+
+  // 2. Refuse if the hidden box was filled in (only a robot does that).
   if (String(form.get("website") || "").trim() !== "") {
-    return new Response(null, { status: 303, headers: { Location: "/?sent=1#contact" } });
+    return text("Message refused.", 400);
   }
+
+  // 3. Refuse if any of the three boxes is empty.
   const name = String(form.get("name") || "").trim();
   const email = String(form.get("email") || "").trim();
   const message = String(form.get("message") || "").trim();
-  const token = String(form.get("cf-turnstile-response") || "");
-
-  if (!name || !email || !message) return text("Please fill in name, email and message.", 400);
-  if (name.length > 100 || email.length > 200 || message.length > 5000) {
-    return text("One of the boxes is too long.", 400);
+  if (!name || !email || !message) {
+    return text("Please fill in name, email and message.", 400);
   }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return text("That email does not look right.", 400);
-  if (!token) return text("Please complete the check and try again.", 400);
 
-  // 1. Ask Turnstile if this is a person.
-  const check = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
-    method: "POST",
-    body: new URLSearchParams({
-      secret: env.TURNSTILE_SECRET,
-      response: token,
-      remoteip: request.headers.get("CF-Connecting-IP") || "",
-    }),
-  });
-  const verdict = await check.json();
-  if (!verdict.success) return text("The check failed. Please try again.", 400);
+  // 4. Refuse if a box is too long.
+  if (name.length > 100) return text("The name is too long (100 characters at most).", 400);
+  if (email.length > 200) return text("The email is too long (200 characters at most).", 400);
+  if (message.length > 5000) return text("The message is too long (5,000 characters at most).", 400);
 
-  // 2. Send the email with Resend.
-  const sent = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: "Bearer " + env.RESEND_API_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      from: "Contact form <onboarding@resend.dev>",
-      to: [env.CONTACT_TO],
-      reply_to: email,
-      subject: "New message from " + name.replace(/[\r\n]+/g, " "),
-      text: "From: " + name + " <" + email + ">\n\n" + message,
-    }),
-  });
-  if (!sent.ok) return text("Sorry, the message could not be sent. Please try again later.", 502);
-
-  // 3. Go back to the page and show a thank-you note.
-  return new Response(null, { status: 303, headers: { Location: "/?sent=1#contact" } });
+  // All checks passed. No email is sent yet.
+  return text("OK: all checks passed. (No email is sent yet.)", 200);
 }
 
 function text(body, status) {
