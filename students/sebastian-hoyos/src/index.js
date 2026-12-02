@@ -121,7 +121,15 @@ async function sendEmail(env, { name, email, message }) {
 
 async function turnstileOk(token, request, env) {
   // No secret or no token means we cannot confirm a person, so refuse.
-  if (!env.TURNSTILE_SECRET || token === "") return false;
+  // Logs say only WHICH one is missing, never a value.
+  if (!env.TURNSTILE_SECRET) {
+    console.log("turnstile refused: missing secret");
+    return false;
+  }
+  if (token === "") {
+    console.log("turnstile refused: missing token");
+    return false;
+  }
 
   const body = new FormData();
   body.append("secret", env.TURNSTILE_SECRET);
@@ -132,8 +140,13 @@ async function turnstileOk(token, request, env) {
   try {
     const res = await fetch(TURNSTILE_VERIFY_URL, { method: "POST", body });
     const data = await res.json();
+    if (data.success !== true) {
+      // Only Cloudflare's error-codes list. Never the secret or the token.
+      console.log("turnstile refused: error-codes " + JSON.stringify(data["error-codes"] || []));
+    }
     return data.success === true;
   } catch {
+    console.log("turnstile refused: could not reach Cloudflare");
     return false;
   }
 }
