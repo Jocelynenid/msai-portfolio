@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="../../assets/style.css">
+<link rel="stylesheet" href="https://rodolfocapdevilla-au.github.io/msai-portfolio/assets/style.css">
 </head>
 <body>
 
@@ -19,7 +19,7 @@
   <a class="badge" href="#top">Rodolfo Roldan</a>
   <a class="pill" href="#projects">Projects</a>
   <a class="pill" href="#education">Education &amp; Experience</a>
-  <a class="pill" href="../../">All students</a>
+  <a class="pill" href="https://rodolfocapdevilla-au.github.io/msai-portfolio/">All students</a>
   <span class="spacer"></span>
   <a class="pill" href="https://atlantisuniversity.edu/program/master-of-science-in-artificial-intelligence/" target="_blank" rel="noopener">MS in AI</a>
 </nav>
@@ -45,6 +45,9 @@
     <main>
       <!-- EDIT 1 — and here -->
       <h1>Rodolfo Roldan</h1>
+
+      <!-- Only on the class site (GitHub Pages). Hidden on my own Cloudflare address. -->
+      <p class="class-only" hidden style="margin:6px 0 14px;font-weight:600"><a href="https://mai500fcos.capdevilla-hub.workers.dev/">Write to me, or ask my assistant ›</a></p>
 
       <!-- ===== EDIT 4 of 5 — one or two true sentences. Not a job title. ===== -->
       <p class="quote">
@@ -102,6 +105,16 @@
   </div>
 </div>
 
-<script src="../../assets/feedback.js" defer></script>
+<script>
+  /* Where am I? On the class site (GitHub Pages) or on my own address?
+     .class-only      -> shown only on the class site
+     .hide-on-class   -> contact forms and chat boxes: hidden on the class site */
+  (function () {
+    var onClass = /\.github\.io$/.test(location.hostname);
+    [].forEach.call(document.querySelectorAll('.class-only'), function (e) { e.hidden = !onClass; });
+    if (onClass) [].forEach.call(document.querySelectorAll('.hide-on-class'), function (e) { e.hidden = true; });
+  })();
+</script>
+<script src="https://rodolfocapdevilla-au.github.io/msai-portfolio/assets/feedback.js" defer></script>
 </body>
 </html>
