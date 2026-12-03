@@ -22,6 +22,8 @@
   }
   .contact-form textarea{min-height:140px;resize:vertical}
   .contact-form input:focus,.contact-form textarea:focus{outline:2px solid var(--blue);border-color:var(--blue);background:#fff}
+  /* Hidden box for robots: pushed far off the screen so people never see it */
+  .contact-form .trap{position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden}
   .contact-form button{
     font:inherit;font-weight:600;color:#fff;background:var(--blue);border:0;
     border-radius:var(--r);padding:12px 24px;cursor:pointer;
@@ -86,9 +88,9 @@
 
       </div>
 
-      <!-- ===== Contact form (layout only: it does not send anything yet) ===== -->
+      <!-- ===== Contact form. My Worker checks the message; it does not send email yet ===== -->
       <h2 id="contact">Contact</h2>
-      <form class="contact-form" onsubmit="event.preventDefault()">
+      <form class="contact-form" method="post" action="https://modulo-5.mikecrv2019.workers.dev/contact">
         <div class="field">
           <label for="contact-name">Name</label>
           <input type="text" id="contact-name" name="name" autocomplete="name" required>
@@ -100,6 +102,11 @@
         <div class="field">
           <label for="contact-message">Message</label>
           <textarea id="contact-message" name="message" required></textarea>
+        </div>
+        <!-- Hidden box for robots. People never see it or fill it in. -->
+        <div class="trap" aria-hidden="true">
+          <label for="contact-website">Leave this box empty</label>
+          <input type="text" id="contact-website" name="website" tabindex="-1" autocomplete="off">
         </div>
         <button type="submit">Send message</button>
       </form>
