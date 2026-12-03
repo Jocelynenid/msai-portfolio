@@ -1,0 +1,12 @@
+// Cloudflare settings for Josue D. Candelaria Perez's page.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "josue-candelaria",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    // This folder (index.html, the .jpg pictures, photo.jpg and the public
+    // résumé PDF) is the website. Files listed in .assetsignore are left out.
+    "directory": "./"
+  }
+}
