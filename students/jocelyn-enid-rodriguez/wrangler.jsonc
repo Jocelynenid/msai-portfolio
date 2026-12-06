@@ -1,12 +1,19 @@
 // Worker de Cloudflare para la página de Jocelyn Enid Rodriguez.
-// Sirve los archivos estáticos de dist/ y valida el formulario de contacto en /api/contact.
-// No tiene secretos: si algún día hacen falta (p. ej. Resend), van en .dev.vars / wrangler secret.
+// Sirve los archivos estáticos de dist/, el formulario (/api/contact) y el chat (/api/chat).
+// Secretos (RESEND_API_KEY, CONTACT_TO, GEMINI_API_KEY): solo en Cloudflare, nunca aquí.
 {
   "name": "jocelyn-enid-rodriguez",
   "compatibility_date": "2026-12-01",
 
-  // Código del servidor: solo atiende /api/contact. No se publica como archivo.
+  // Código del servidor: atiende /api/*. No se publica como archivo.
   "main": "./worker.js",
+
+  // Los .md que importa el Worker (knowledge/vision.md y knowledge/voice.md) se
+  // incorporan como texto DENTRO del código del Worker. No se publican: dist/ no
+  // los contiene (build.mjs prohíbe knowledge/ y todos los .md).
+  "rules": [
+    { "type": "Text", "globs": ["**/*.md"], "fallthrough": true }
+  ],
 
   // Antes de cada deploy, Wrangler arma dist/ con la lista blanca de build.mjs.
   "build": {

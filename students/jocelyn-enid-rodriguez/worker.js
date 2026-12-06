@@ -1,16 +1,21 @@
 // Worker de Cloudflare: recibe el formulario de contacto en POST /api/contact,
 // lo valida en el servidor y, si es válido, lo envía por correo con Resend.
+// También recibe las preguntas del chat en POST /api/chat y las contesta con
+// Gemini (server/assistant.js y server/gemini.js).
 // Todo lo demás lo sirven los archivos de dist/.
 //
 // Secretos (solo en Cloudflare, nunca en este archivo):
 //   env.RESEND_API_KEY  clave de Resend con permiso "Sending access"
 //   env.CONTACT_TO      único destinatario (el correo de la cuenta de Resend)
+//   env.GEMINI_API_KEY  clave de Google AI Studio (nivel gratuito) para el chat
 //
 // Privacidad: no guarda ni registra los datos del visitante; solo los reenvía
 // a CONTACT_TO. Si Resend falla, se registra únicamente el código de estado.
 // Este archivo NO se publica como archivo estático: Cloudflare lo ejecuta.
 
 import { validateContact } from './contact-rules.js';
+import { validateChatMessage } from './chat-rules.js';
+import { answerQuestion } from './server/assistant.js';
 
 const MAX_BODY = 32 * 1024; // 32 KB: de sobra para 5,000 caracteres de mensaje.
 const RESEND_URL = 'https://api.resend.com/emails';
@@ -21,9 +26,49 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname === '/api/contact') return handleContact(request, url, env);
+    if (url.pathname === '/api/chat') return handleChat(request, url, env);
     return env.ASSETS.fetch(request);
   },
 };
+
+// Chat (diapositivas 54 y 55): valida la pregunta y se la pasa al asistente
+// (server/assistant.js), que consulta a Gemini. No guarda ni registra el mensaje
+// del visitante.
+const CHAT_MAX_BODY = 8 * 1024;    // 8 KB: de sobra para 500 caracteres
+
+async function handleChat(request, url, env) {
+  if (request.method !== 'POST') {
+    return json(405, { ok: false, error: 'Please use the chat box to send a message.' }, { Allow: 'POST' });
+  }
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin) {
+    return json(403, { ok: false, error: 'This chat only works on this website.' });
+  }
+  const type = (request.headers.get('Content-Type') || '').split(';')[0].trim().toLowerCase();
+  if (type !== 'application/json') {
+    return json(415, { ok: false, error: GENERIC_ERROR });
+  }
+  if (Number(request.headers.get('Content-Length') || 0) > CHAT_MAX_BODY) {
+    return json(413, { ok: false, error: 'Your message is too long.' });
+  }
+  const raw = await request.text();
+  if (raw.length > CHAT_MAX_BODY) return json(413, { ok: false, error: 'Your message is too long.' });
+
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return json(400, { ok: false, error: GENERIC_ERROR });
+  }
+  const check = validateChatMessage(data?.message);
+  if (!check.ok) return json(422, { ok: false, error: check.error });
+
+  // La ficha de la conversación la creó y firmó este Worker (server/conversation.js);
+  // el navegador solo la devuelve. Si falta o es falsa, empieza una conversación nueva.
+  const conversationToken = typeof data?.conversation === 'string' ? data.conversation : '';
+  const { status, body } = await answerQuestion(check.message, env, { conversationToken });
+  return json(status, body);
+}
 
 async function handleContact(request, url, env) {
   const wantsJson = (request.headers.get('Accept') || '').includes('application/json');
