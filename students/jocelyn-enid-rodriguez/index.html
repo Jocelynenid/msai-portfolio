@@ -97,13 +97,17 @@
     .contact-send{justify-self:stretch}
   }
   /* Video de presentación (Módulo 6.2): mismo marco que la fotografía (.photo-card). */
+  /* Ancho máximo 875 px (853 px de video + marco): el video 16:9 nunca pasa de 480 px de alto. */
   .intro-video{
-    max-width:880px;margin:0 auto 48px;padding:10px;
+    max-width:875px;margin:0 auto 48px;padding:10px;
     border:1px solid var(--line);border-radius:16px;background:var(--bg-soft);
   }
   .intro-video video{
-    display:block;width:100%;height:auto;aspect-ratio:16/9;
+    display:block;width:100%;height:auto;aspect-ratio:16/9;max-height:480px;
     border-radius:12px;background:#000;
+  }
+  .intro-video figcaption{
+    margin:10px 4px 2px;text-align:center;font-size:14px;line-height:1.5;color:var(--ink-soft);
   }
   @media (max-width:700px){
     .intro-video{margin-bottom:32px;padding:6px;border-radius:12px}
@@ -136,6 +140,7 @@
       <track kind="subtitles" src="my_clip.en.vtt" srclang="en" label="English" default>
       <track kind="subtitles" src="my_clip.es.vtt" srclang="es" label="Español">
     </video>
+    <figcaption>A 32-second introduction to my work in education, leadership, and AI. Subtitles in English (default) and Spanish.</figcaption>
   </figure>
 
   <div class="cols">

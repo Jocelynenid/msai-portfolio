@@ -70,7 +70,8 @@ rsync -a --exclude .venv --exclude __pycache__ --exclude output .claude/skills/v
 | `silence.py` | `silence.py VIDEO --threshold 35 --min-silence 0.6 [--padding 0.1] [--dry-run]` | `<name>_nosilence.mp4`, `<name>.silences.json` |
 | `blur.py` | `blur.py VIDEO --x X --y Y --w W --h H [--start S] [--end E] [--strength 20]` | `<name>_blur.mp4` |
 | `captions.py` | `captions.py VIDEO WORDS.json [--words 3]` | `<name>_captions.ass`, `<name>_captions.mp4` (burned in) |
-| `subtitles.py` | `subtitles.py build WORDS.json --lang en --name my_clip [--linger 0.5] [--min-gap 0.08]` | `my_clip.en.vtt`, `my_clip.en.txt` (translation template) |
+| `subtitles.py` | `subtitles.py VIDEO [--lang auto] [--to auto] [--translation FILE.txt]` | all of the steps below in one command: transcription if missing, `<name>.<spoken language>.vtt` (`.en.vtt` for English speech, `.es.vtt` for Spanish), the second language once its translation exists, and the check |
+| | `subtitles.py build WORDS.json --lang en --name my_clip [--linger 0.5] [--min-gap 0.08]` | `my_clip.en.vtt`, `my_clip.en.txt` (translation template) |
 | | `subtitles.py translate my_clip.en.vtt my_clip.es.txt --lang es` | `my_clip.es.vtt` (same timings) |
 | | `subtitles.py check my_clip.en.vtt my_clip.es.vtt --video my_clip.mp4 [--max-cps 17]` | validation and CPS per cue |
 
@@ -117,6 +118,35 @@ original protection, UTF-8 output, time formats).
 8. Optional: `blur.py` (hide an area) and `cut.py --vertical` (9:16 version).
    `captions.py` burns captions into the image; it is **not** used when the
    deliverable needs separate, switchable subtitle files.
+
+Steps 4 to 7 in one command: `subtitles.py output/my_clip.mp4`. It reuses
+`output/my_clip.words.json` if it exists (`--retranscribe` to redo it), takes the
+language of the speech from Whisper's detection (`--lang auto`; force it with
+`--lang en|es`), builds the subtitles in that language (`--linger 0.5` by default),
+writes the second language only when its translation file is there (the script
+never machine-translates), and runs the check against the video.
+
+### Bilingual subtitles: what Claude does
+
+The video is **not** assumed to be in English. When the user asks for bilingual
+subtitles:
+
+1. Run `subtitles.py VIDEO`. It reports the language of the speech and writes
+   `output/<name>.<lang>.vtt` plus the template `output/<name>.<lang>.txt`
+   (one cue per line). The second language is Spanish for English speech and
+   English for Spanish speech; for any other pair, pass `--to`.
+2. **Claude translates the template into the second language** and saves it as
+   `output/<name>.<to>.txt`: exactly one line per cue, in the same order, never
+   merging or splitting cues, so every cue keeps its timing. Keep names and
+   terms as spoken (for example "EduAI Impact"); use ` | ` to force a line break.
+3. Show the translation to the user line by line next to the original and
+   **apply the user's corrections**. The translation is final only after a
+   person has reviewed it.
+4. Run `subtitles.py VIDEO` again. It writes `output/<name>.<to>.vtt` with
+   **the same timings** as the original-language file and checks both (same
+   number of cues, identical timings, CPS per cue).
+5. In the page, mark the language of the speech (or the one the user chooses)
+   as `default`.
 
 In the page, use the clip with `<track kind="subtitles">` elements; mark the
 default language with `default`.
