@@ -96,6 +96,22 @@
     .contact-form{grid-template-columns:1fr;padding:18px}
     .contact-send{justify-self:stretch}
   }
+  /* Video de presentación (Módulo 6.2): mismo marco que la fotografía (.photo-card). */
+  .intro-video{
+    max-width:880px;margin:0 auto 48px;padding:10px;
+    border:1px solid var(--line);border-radius:16px;background:var(--bg-soft);
+  }
+  .intro-video video{
+    display:block;width:100%;height:auto;aspect-ratio:16/9;
+    border-radius:12px;background:#000;
+  }
+  @media (max-width:700px){
+    .intro-video{margin-bottom:32px;padding:6px;border-radius:12px}
+    .intro-video video{border-radius:8px}
+    /* Subtítulos algo más grandes en el teléfono (el navegador los dibuja a ~9 px):
+       12-14 px según el ancho; la línea más larga (42 caracteres) cabe en dos líneas. */
+    #intro-video::cue{font-size:clamp(12px,3.6vw,14px)}
+  }
 </style>
 </head>
 <body>
@@ -111,6 +127,17 @@
 </nav>
 
 <div class="wrap" id="top">
+  <!-- Video de presentación (Módulo 6.2): subtítulos separados (inglés por defecto, español opcional),
+       sin reproducción automática. Al terminar vuelve a la portada (script al final de la página). -->
+  <figure class="intro-video">
+    <video id="intro-video" controls playsinline preload="metadata" poster="my_clip.jpg" width="1280" height="720"
+           aria-label="Video introduction by Jocelyn Enid Rodriguez">
+      <source src="my_clip.mp4" type="video/mp4">
+      <track kind="subtitles" src="my_clip.en.vtt" srclang="en" label="English" default>
+      <track kind="subtitles" src="my_clip.es.vtt" srclang="es" label="Español">
+    </video>
+  </figure>
+
   <div class="cols">
 
     <!-- ================= LEFT RAIL ================= -->
@@ -270,6 +297,27 @@
   </div>
 </aside>
 
+<script>
+  // Video de presentación: al terminar vuelve a mostrar la portada (my_clip.jpg) sin
+  // reproducirse otra vez. load() regresa el video a su estado inicial con el poster;
+  // como no hay autoplay, se queda detenido. Se conserva el idioma de subtítulos elegido.
+  (function () {
+    var video = document.getElementById('intro-video');
+    if (!video) return;
+    video.addEventListener('ended', function () {
+      var chosen = 'off';
+      for (var i = 0; i < video.textTracks.length; i++) {
+        if (video.textTracks[i].mode === 'showing') chosen = video.textTracks[i].language;
+      }
+      video.addEventListener('loadedmetadata', function () {
+        for (var j = 0; j < video.textTracks.length; j++) {
+          video.textTracks[j].mode = video.textTracks[j].language === chosen ? 'showing' : 'disabled';
+        }
+      }, { once: true });
+      video.load();
+    });
+  })();
+</script>
 <script src="../../assets/feedback.js" defer></script>
 <script type="module" src="contact.js"></script>
 <script type="module" src="chat.js"></script>

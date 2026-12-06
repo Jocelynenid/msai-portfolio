@@ -2,6 +2,7 @@
 // lo valida en el servidor y, si es válido, lo envía por correo con Resend.
 // También recibe las preguntas del chat en POST /api/chat y las contesta con
 // Gemini (server/assistant.js y server/gemini.js).
+// El video my_clip.mp4 pasa por server/video-range.js para admitir Range (206).
 // Todo lo demás lo sirven los archivos de dist/.
 //
 // Secretos (solo en Cloudflare, nunca en este archivo):
@@ -19,6 +20,7 @@
 import { validateContact } from './contact-rules.js';
 import { validateChatMessage } from './chat-rules.js';
 import { answerQuestion } from './server/assistant.js';
+import { VIDEO_PATH, serveVideo } from './server/video-range.js';
 
 const MAX_BODY = 32 * 1024; // 32 KB: de sobra para 5,000 caracteres de mensaje.
 const RESEND_URL = 'https://api.resend.com/emails';
@@ -30,6 +32,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/api/contact') return handleContact(request, url, env);
     if (url.pathname === '/api/chat') return handleChat(request, url, env);
+    if (url.pathname === VIDEO_PATH) return serveVideo(request, env); // 206 para el video (Módulo 6.2)
     return env.ASSETS.fetch(request);
   },
 };

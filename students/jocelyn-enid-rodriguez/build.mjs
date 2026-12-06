@@ -28,6 +28,10 @@ const PAGE_FILES = [
   'chat.js',           // cuadro de chat (diapositiva 54)
   'chat.css',          // estilos del cuadro de chat
   'chat-rules.js',     // límites del chat compartidos con el Worker
+  'my_clip.mp4',       // video de presentación (Módulo 6.2)
+  'my_clip.jpg',       // portada del video
+  'my_clip.en.vtt',    // subtítulos en inglés (predeterminados)
+  'my_clip.es.vtt',    // subtítulos en español
 ];
 
 // 2. Archivos que la página toma prestados del sitio de la clase (solo lectura).

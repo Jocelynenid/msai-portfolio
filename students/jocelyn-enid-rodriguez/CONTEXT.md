@@ -1,13 +1,13 @@
 # Contexto del proyecto — Jocelyn Enid Rodriguez
 
-Última actualización: 5 de diciembre de 2026
+Última actualización: 6 de diciembre de 2026
 
 ## Curso y tarea
 
 - **Curso:** MAI 500
 - **Módulo:** 6
-- **Tarea:** 6.1
-- **Nivel seleccionado:** avanzado
+- **Tareas:** 6.1 (terminada, en el PR #185) y 6.2 (video-clipper, en curso)
+- **Nivel seleccionado:** avanzado (en las dos)
 - **Ámbito de trabajo:** solo `students/jocelyn-enid-rodriguez/`. No se modifican archivos de otros estudiantes ni archivos compartidos de la raíz.
 
 ## Repositorio
@@ -21,7 +21,11 @@
 - `origin` (fork propio): https://github.com/Jocelynenid/msai-portfolio.git
 - `upstream` (repositorio del curso): https://github.com/rodolfocapdevilla-au/msai-portfolio.git
 
-### Estado de sincronización (5 de diciembre de 2026)
+### Estado de sincronización (6 de diciembre de 2026)
+
+- La rama `student/jocelyn-enid-rodriguez` está sincronizada con `origin` y 4 commits por delante de `upstream/main` (los de las clases 6.1 y 6.2), 0 por detrás. Lo que sigue en esta sección es el estado inicial del 5 de diciembre.
+
+### Estado inicial (5 de diciembre de 2026)
 
 - `HEAD` coincide con `upstream/main` en `5806290` (0 commits de diferencia). Se llegó por fast-forward desde `upstream/main`.
 - La rama local está 116 commits por delante de `origin/student/jocelyn-enid-rodriguez`. Son commits del curso que aún no se han enviado al fork; ninguno toca esta carpeta.
@@ -31,7 +35,8 @@
 ### Herramientas
 
 - Node.js `v26.14.0`, npm `11.21.3` (en PowerShell se usa `npm.cmd`).
-- Wrangler: no instalado. Pendiente de decidir si se usa `npx.cmd wrangler` o una instalación.
+- Wrangler: sin instalación global; se usa `npx.cmd --yes wrangler@4.171.0` (ver Cloudflare).
+- Skill video-clipper (6.2): `.venv` con Python 3.11.9, faster-whisper 1.2.1, ctranslate2 4.9.2, av 15.1.0 e imageio-ffmpeg 0.8.2 (FFmpeg incluido), solo en la copia global `~/.claude/skills/video-clipper/`.
 
 ## Clase 6.1
 
@@ -368,6 +373,19 @@ Marcas en el HTML:
   - Git: rama `student/jocelyn-enid-rodriguez`; 7 archivos cambiados, **todos** en esta carpeta; 0 fuera. `finances/`, `dist/`, `.wrangler/`, `node_modules/`, `.dev.vars`, `.env*`, `/evidencias/` y las capturas están ignorados; ninguno está rastreado ni en el historial.
   - PR #185: abierto, sin fusionar, no borrador; `Jocelynenid:student/jocelyn-enid-rodriguez` → `rodolfocapdevilla-au:main`; cabeza `9e0318c`, 19 archivos.
 
+## Clase 6.2 — video-clipper (nivel avanzado)
+
+- **Estado (6 de diciembre de 2026):** video integrado al portafolio, compatibilidad multimedia corregida y aprobada por Jocelyn. Publicación controlada autorizada (commit, push y deploy); **sin merge**. Pendiente: prueba en iPhone **confirmada personalmente por Jocelyn**, `phone.png`, evidencias definitivas y `module-6.2/REPORT.md` (después de su revisión).
+- **Skill:** fuente versionada en `.claude/skills/video-clipper/` dentro de esta carpeta (no en la raíz compartida): `SKILL.md` y `scripts/` (`common.py`, `transcribe.py`, `cut.py`, `silence.py`, `captions.py`, `blur.py`, `subtitles.py`). Copia global con `.venv` en `~/.claude/skills/video-clipper/` (fuera del repositorio). Claude Code la reconoce como `/video-clipper`.
+- **Original protegido:** `Downloads\portfolio_original.mp4` (59.08 s), sin cambios (SHA-256 `08a1cd8c…`). Todo lo generado está en `Downloads\output\` (fuera del repositorio), incluidas las notas del REPORT (`REPORT-6.2-notes.md`) y las pruebas.
+- **Clip:** fragmento 13.50–45.34 s del original con fundido a negro de 0.4 s tras la última palabra (ajuste por revisión humana). Eliminación de silencios a −35 dB / 0.6 s: 0 pausas eliminadas (las pausas de la voz duran 0.32–0.57 s), así que el audio no se reencodificó. `my_clip.mp4`: 31.84 s, H.264 1280×720 25 fps + AAC, faststart, 6.6 MB, sin subtítulos quemados.
+- **Subtítulos:** `my_clip.en.vtt` (predeterminado) y `my_clip.es.vtt` con tiempos idénticos (7 subtítulos, `--linger 0.5`). Traducción revisada y aprobada por Jocelyn (opción A); 3 subtítulos en español quedan entre 17.7 y 18.9 caracteres por segundo (aceptado). Los subtítulos salen de la transcripción aprobada de la fase 2: Whisper no es determinista ante cambios mínimos del audio.
+- **Portada:** `my_clip.jpg`, cuadro del segundo 9.96 elegido por Jocelyn (imagen n.º 1).
+- **Página:** el video va primero en `index.html` (mismo marco que la foto), con `controls`, `playsinline`, `preload="metadata"` y `poster`, sin autoplay. Al terminar vuelve a la portada y conserva el idioma elegido. En pantallas < 700 px los subtítulos miden 12–14 px (antes ~9 px). `build.mjs` publica los 4 archivos nuevos.
+- **Problema de Cloudflare y solución:** los archivos estáticos de Workers ignoran `Range` (siempre 200, sin `Accept-Ranges`): el video no se podía adelantar y Safari puede no reproducirlo. No hay opción nativa. Solución recomendada por Cloudflare: `run_worker_first` solo para `/students/jocelyn-enid-rodriguez/my_clip.mp4` y `server/video-range.js` (no se publica) responde 206 / 416 / 200. GitHub Pages ya respondía 206.
+- **Pruebas locales (wrangler dev):** HTTP 40/40; navegación temporal y regreso a la portada en Chromium; Safari solo **simulado** (patrón de peticiones de AVFoundation con curl), no en dispositivo; regresión 6.1 156/156; archivos privados 404.
+- **Arnés antiguo `test-worker-chat` (no forma parte de las 156):** 5 fallos idénticos antes (Worker del commit `f8b3ce8`) y después de los cambios: espera la respuesta temporal anterior a Gemini y un límite de 1,000 caracteres. No es una regresión.
+
 ## GitHub
 
 - **Autenticación:** verificada. Git Credential Manager tiene guardada la cuenta `Jocelynenid`.
@@ -379,6 +397,6 @@ Marcas en el HTML:
 - **PR #185:** esperando revisión y merge del profesor.
 - **Formulario, validación y Resend (diapositivas 44 a 46):** subidos a GitHub en el PR #185 (rama `student/jocelyn-enid-rodriguez`) el 5 de diciembre de 2026, junto con este registro. El deploy se sincronizó con esos mismos archivos.
 - **Chat (diapositivas 54 a 66):** publicado (versión `f490b154`), subido al PR #185 y verificado con Gemini real por Jocelyn. Prueba de 3,000 caracteres superada.
-- **Sin commit (7 archivos):** `.gitignore`, `CONTEXT.md`, `REPORT.md` (nuevo), `server/assistant.js`, `server/daily-limit.js` (nuevo), `worker.js` y `wrangler.jsonc`. El sitio en vivo ya tiene el límite **definitivo de 50** (versión `baefb122`); no hace falta otro deploy porque esos archivos no cambian lo publicado.
+- **Clase 6.1:** completa en el commit `f8b3ce8` (subido al PR #185). Límite diario definitivo de 50.
 - **No borrar:** el contador `count:2026-12-05` (vence solo) ni las capturas de evidencia (locales, ignoradas por git).
-- **Siguiente:** aprobación de la auditoría por Jocelyn → commit y push solo de esta carpeta → comprobar que el PR #185 muestre el nuevo commit, siga abierto y sin fusionar. No hacer merge ni cerrar el PR.
+- **Clase 6.2 (siguiente):** verificación en producción → prueba en iPhone confirmada por Jocelyn → `phone.png` con el español activo → evidencias definitivas y `module-6.2/REPORT.md` tras su revisión. No hacer merge ni cerrar el PR #185.
