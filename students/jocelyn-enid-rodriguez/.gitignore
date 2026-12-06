@@ -5,3 +5,11 @@
 /dist/
 /.wrangler/
 /node_modules/
+
+# Capturas de evidencia de pruebas (pueden mostrar correos personales): nunca al repositorio.
+/evidencias/
+contact*.png
+
+# Secretos locales de Wrangler (p. ej. la futura clave de Resend): nunca al repositorio.
+.dev.vars*
+.env*

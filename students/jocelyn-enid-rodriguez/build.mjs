@@ -23,13 +23,15 @@ const PAGE_FILES = [
   'impact-method.jpg',
   'ahavora-records.jpg',
   'instructional-coaching.jpg',
+  'contact.js',        // formulario: validación en el navegador
+  'contact-rules.js',  // reglas compartidas con el Worker
 ];
 
 // 2. Archivos que la página toma prestados del sitio de la clase (solo lectura).
 const SHARED_FILES = ['assets/style.css', 'assets/feedback.js'];
 
 // 3. Segunda barrera: aunque alguien los añada a la lista, estos nunca salen.
-const FORBIDDEN = /(^|\/)(finances|knowledge|dist|node_modules)(\/|$)|(^|\/)\.|\.md$|REPORT|CONTEXT|CLAUDE|wrangler|build\.mjs|\.(jsonc?|toml|env)$/i;
+const FORBIDDEN = /(^|\/)(finances|knowledge|dist|node_modules)(\/|$)|(^|\/)\.|\.md$|REPORT|CONTEXT|CLAUDE|wrangler|build\.mjs|worker\.js|\.dev\.vars|\.(jsonc?|toml|env)$/i;
 
 function fail(msg) {
   console.error('ERROR: ' + msg);
