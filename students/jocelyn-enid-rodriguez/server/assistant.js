@@ -1,12 +1,12 @@
-// Asistente del portafolio (diapositivas 55, 61 a 65). Solo se ejecuta dentro
+// Asistente del portafolio (diapositivas 55, 61 a 65 y 71). Solo se ejecuta dentro
 // del Worker: este archivo NUNCA se publica (build.mjs prohíbe la carpeta server/).
 //
 // Pasos para contestar UNA pregunta (ya validada: 1 a 500 caracteres):
 //
 //   1. readConversation()   límite de 10 mensajes por conversación  → conversation.js
 //   2. detectInjection()    barrera antes de Gemini (capa A)          → guardrails.js
-//   3. checkDailyLimit()    contador diario con KV                    → pendiente
-//   4. loadKnowledge()      las tres fuentes autorizadas              → knowledge.js
+//   3. loadKnowledge()      las tres fuentes autorizadas              → knowledge.js
+//   4. takeDailySlot()      contador diario en KV, JUSTO antes de Gemini → daily-limit.js
 //   5. askGemini()          pregunta encerrada en <visitor_question>  → gemini.js
 //   6. checkReply()         revisión de la respuesta (capa D)         → guardrails.js
 //   7. limitWords()         máximo 150 palabras, con código
@@ -19,6 +19,7 @@ import { askGemini } from './gemini.js';
 import { loadKnowledge } from './knowledge.js';
 import { REFUSAL, detectInjection, wrapQuestion, checkReply } from './guardrails.js';
 import { readConversation, issueToken, limitReached, LIMIT_REACHED_MESSAGE } from './conversation.js';
+import { takeDailySlot, DAILY_LIMIT_MESSAGE, UNAVAILABLE_MESSAGE } from './daily-limit.js';
 import { CHAT_LIMITS } from '../chat-rules.js';
 
 // Mensajes que ve el visitante (en inglés, como toda la interfaz).
@@ -78,7 +79,8 @@ export async function answerQuestion(question, env, options = {}) {
   // Este mensaje cuenta. Si después falla algo del servidor (Gemini, red), no se
   // le cobra al visitante: se devuelve la ficha con el número anterior.
   const usedAfter = conversation.used + 1;
-  const failed = async (status, error) => ({ status, body: await withConversation(conversation.used, { ok: false, error }) });
+  const failed = async (status, error, code) =>
+    ({ status, body: await withConversation(conversation.used, { ok: false, error, ...(code ? { code } : {}) }) });
 
   // 2. Barrera antes de Gemini: un intento de manipulación claro no gasta cuota.
   const injection = detectInjection(question);
@@ -87,16 +89,21 @@ export async function answerQuestion(question, env, options = {}) {
     return { status: 200, body: await withConversation(usedAfter, { ok: true, reply: REFUSAL }) };
   }
 
-  // 3. Contador diario con KV (pendiente).
-  const daily = await checkDailyLimit(env);
-  if (!daily.ok) return failed(429, CHAT_MESSAGES.busy);
-
-  // 4. Las tres fuentes autorizadas, con cada pregunta. Si falta alguna, no se
+  // 3. Las tres fuentes autorizadas, con cada pregunta. Si falta alguna, no se
   //    contesta, para no responder con información incompleta.
   const knowledge = await loadKnowledge(env);
   if (!knowledge.ok) {
     console.error('Chat: knowledge sources unavailable');
     return failed(502, CHAT_MESSAGES.generic);
+  }
+
+  // 4. Contador diario (KV), justo antes de Gemini. Con el límite alcanzado, o si
+  //    KV no está disponible, NO se llama a Gemini. Si hay cupo, se incrementa
+  //    ANTES de la llamada.
+  const daily = await takeDailySlot(env);
+  if (!daily.ok) {
+    if (daily.reason === 'limit') return failed(429, DAILY_LIMIT_MESSAGE, 'daily_limit');
+    return failed(503, UNAVAILABLE_MESSAGE, 'daily_counter_unavailable');
   }
 
   // 5. Pregunta a Gemini: instrucciones y fuentes por un lado, pregunta encerrada por otro.
@@ -118,11 +125,6 @@ export async function answerQuestion(question, env, options = {}) {
   if (checked.changed && checked.reason !== 'refusal') console.error(`Chat: reply replaced (${checked.reason})`);
   const reply = limitWords(checked.reply, CHAT_LIMITS.outputWords);
   return { status: 200, body: await withConversation(usedAfter, { ok: true, reply }) };
-}
-
-// Contador diario con KV: se completará en una próxima diapositiva.
-export async function checkDailyLimit(_env) {
-  return { ok: true };
 }
 
 // Instrucciones para Gemini + las tres fuentes, cada una entre etiquetas

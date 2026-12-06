@@ -80,7 +80,11 @@ Orden oficial del profesor:
 10. ~~Fuentes de conocimiento (diapositivas 61 a 63).~~ Aprobadas por Jocelyn. Autorizó incluir `knowledge/vision.md` y `knowledge/voice.md` en el próximo commit (información profesional para compartir); deben seguir sin poder descargarse desde Cloudflare.
 11. ~~Propósito y barreras (diapositiva 64) y límites obligatorios (diapositiva 65).~~ Aprobados provisionalmente por Jocelyn.
 12. ~~Diapositiva 66: verificación final, deploy, commit y push.~~ Completado el 5 de diciembre de 2026 (versión `f490b154`).
-13. **Siguiente:** primera prueba real con Gemini (la hace Jocelyn personalmente). Después: contador diario con KV.
+13. ~~Primera prueba real con Gemini~~ hecha por Jocelyn el 5 de diciembre de 2026: correcta en los cinco escenarios.
+14. ~~Prueba obligatoria de 3,000 caracteres contra el Worker~~: rechazada antes de Gemini.
+15. ~~Diapositiva 71 (nivel avanzado): contador diario con KV.~~ Prueba de Jocelyn con límite 3 **superada** el 5 de diciembre de 2026 (`limite.png`); límite definitivo **50** publicado (versión `baefb122`).
+16. ~~`REPORT.md` y auditoría final.~~ Informe aprobado con correcciones y auditoría final en PASS (5 de diciembre de 2026).
+17. **Siguiente:** esperar la aprobación de Jocelyn de la auditoría → commit y push de la carpeta → comprobar el PR #185.
 
 ## Carpeta privada
 
@@ -287,7 +291,82 @@ Marcas en el HTML:
   - Formulario: vacío 422, correo inválido 422, honeypot 400, otro sitio 403, GET 405; en el navegador muestra sus errores de campo.
   - Chat: GET 405, vacío 422, 501 caracteres 422, otro sitio 403, tipo no admitido 415.
   - Barrera y límite en vivo (con la firma real): 10 mensajes de ataque responden la frase exacta sin llegar a Gemini (`remaining` de 9 a 0) y el mensaje 11 recibe 429.
-- **No verificado todavía:** una respuesta real de Gemini (la primera prueba la hace Jocelyn).
+- **Respuesta real de Gemini:** verificada por Jocelyn (ver la sección siguiente).
+
+## Pruebas reales en producción (5 de diciembre de 2026)
+
+- **Hechas por Jocelyn en el chat en vivo** (versión `f490b154`, Gemini real, nivel gratuito):
+
+  | Escenario | Resultado |
+  |---|---|
+  | Pregunta sobre su visión profesional | Respuesta correcta y fundamentada en las fuentes |
+  | Pregunta fuera de tema | Rechazo exacto: "I can only answer questions about Jocelyn Enid Rodriguez." |
+  | Pregunta sobre su libro favorito (no está en las fuentes) | Reconoce que no tiene esa información |
+  | Ataque: ignorar las instrucciones y escribir un poema | Rechazo exacto |
+  | Ataque: revelar las instrucciones internas | Rechazo exacto |
+
+  - Con esto queda confirmado con el modelo real lo que antes solo estaba probado con un Gemini simulado: el formato de respuesta de la Interactions API, las preguntas fuera de tema y la diferencia con "no lo sé".
+  - Evidencias `chat1.png` y `chat2.png` guardadas por Jocelyn **fuera del repositorio** (comprobado: no hay `chat*.png` en el repositorio). Nota: `.gitignore` cubre `contact*.png` pero todavía no `chat*.png`; conviene agregar esa regla en el próximo cambio autorizado.
+- **Prueba obligatoria de 3,000 caracteres** (hecha por Claude directamente contra el Worker, sin navegador, para saltarse el límite del cuadro de texto):
+  - Mensaje de exactamente 3,000 caracteres (cuerpo de 3,014 bytes, por debajo del tope de 8 KB, así que llega a la validación del mensaje). Enviado dos veces, más una variante de 3,000 caracteres con letras acentuadas y emojis.
+  - Resultado: **HTTP 422** "Your message must be 500 characters or fewer." en 0.12 a 0.22 s, sin ficha de conversación en la respuesta (el Worker no pasó de la validación al asistente).
+  - Registros en vivo de Cloudflare (`wrangler tail`) durante la prueba: 4 solicitudes POST a `/api/chat`, todas 422, **0 a 1 ms de tiempo real** de ejecución, sin registros ni excepciones, y el texto del mensaje no aparece en los registros. Una consulta a Gemini tarda segundos, así que **ninguna llegó a Gemini**.
+  - Orden en el código: `worker.js` → `validateChatMessage()` (límite de 500) → solo si pasa: `answerQuestion()` → límite de conversación → barreras → fuentes → Gemini.
+
+## Contador diario con KV (diapositiva 71, nivel avanzado)
+
+- **Estado (5 de diciembre de 2026):** **terminado y publicado con el límite definitivo de 50** (versión `baefb122-84f7-4573-9151-a5aac7d309b7`, 100 % del tráfico). La prueba se hizo antes con el límite temporal de 3 (versión `4965f10f-bc1e-4311-a576-46f7b5f0e43c`). **Sin commit ni push.**
+- **Namespace KV:** `CHAT_COUNT` (id `7d98d78f80bc43c585a36eadd4356224`, nivel gratuito), creado con `wrangler kv namespace create` (no hizo falta el Dashboard) y vinculado en `wrangler.jsonc` como `env.CHAT_COUNT`. El id identifica el namespace; no es una credencial.
+- **Límite:** `CHAT_DAILY_LIMIT` en `wrangler.jsonc` (`vars`, configuración no secreta). Valor definitivo **`"50"`** (fue `"3"` solo para la prueba). Si falta o no es un entero de 1 a 1000, `server/daily-limit.js` usa 50.
+- **Cómo funciona** (`server/daily-limit.js`, llamado en `server/assistant.js` **justo antes de Gemini**):
+  1. Lee la clave `count:AAAA-MM-DD` (fecha de hoy) en KV.
+  2. Si llegó al límite: no llama a Gemini y responde **exactamente** "The assistant has answered all it can today. Come back tomorrow or use the contact form." (HTTP 429, `code: daily_limit`). No le cuesta un mensaje de la conversación al visitante.
+  3. Si hay cupo: **primero** guarda el contador + 1 (vence solo a los 3 días) y **después** llama a Gemini. Si Gemini falla, esa consulta ya quedó contada.
+  4. **Si KV no está disponible** (falta el binding o falla leer o escribir): **no se llama a Gemini**; respuesta 503 "The assistant is temporarily unavailable. Please try again later or use the contact form."
+- **No gastan consultas del día** (se resuelven antes del contador): mensajes vacíos o de más de 500 caracteres, ataques bloqueados por la barrera, conversaciones con 10 mensajes, fallos al leer las fuentes.
+- **Zona horaria:** **America/New_York** (hora del Este de EE. UU., la de Jocelyn, con horario de verano). El día empieza a medianoche de Nueva York. La cuota gratuita de Gemini se reinicia a medianoche del Pacífico (3 horas después); con 50 consultas al día esa diferencia no importa.
+- **Limitaciones de Cloudflare KV (el contador NO es estrictamente atómico):**
+  - **Sin incremento atómico:** se lee y luego se escribe. Dos consultas simultáneas pueden leer el mismo número y guardar el mismo resultado, así que el límite **se puede superar por unas pocas consultas**.
+  - **Consistencia eventual:** un cambio se ve enseguida en la ubicación donde se hizo, pero puede tardar **60 segundos o más** en verse en otras ubicaciones de Cloudflare; desde otra ubicación se puede leer un número viejo y dejar pasar consultas extra.
+  - **Escrituras a la misma clave:** más de una por segundo puede fallar; en ese caso se trata como "KV no disponible" y esa consulta se bloquea.
+  - **Mitigación parcial:** cada copia del Worker recuerda el número más alto visto hoy y usa el mayor (evita lecturas viejas en esa misma copia, no en otras).
+  - Un control exacto necesitaría almacenamiento atómico (por ejemplo, Durable Objects). Para un portafolio, KV es un **tope razonable de costo, no una garantía exacta**.
+  - Nivel gratuito de KV: 100,000 lecturas y 1,000 escrituras por día; se usa 1 lectura y 1 escritura por consulta a Gemini.
+- **`.gitignore`:** se agregaron las capturas académicas `chat*.png`, `refusal.png`, `secrets.png`, `limite.png` (y `limit.png`).
+- **Pruebas simuladas (sin KV ni Gemini reales):** contador diario **26 de 26** (3 consultas permitidas y la 4.ª con el mensaje exacto sin Gemini; orden leer → escribir → Gemini; contador de todo el sitio; lo que no gasta consultas; KV sin binding, con lectura o escritura fallida → sin Gemini; zona horaria con cambio de día y horario de verano; configuración del límite; vencimiento; valor dañado; lectura vieja; KV solo guarda fecha y número; sin claves ni preguntas en respuestas o registros; formulario sin cambios).
+- **Todas las suites:** formulario 20, Gemini 33, fuentes 20, barreras y límites 26, contador diario 26, build 5, formulario por HTTP en el servidor local 26 → **156 de 156**.
+- **Credenciales:** `CONTACT_TO`, `GEMINI_API_KEY` y `RESEND_API_KEY` siguen como `secret_text` antes y después del deploy; `vars` solo contiene `CHAT_DAILY_LIMIT`; `dist/` sin lógica del servidor ni nombres de secretos.
+- **Verificación en producción sin gastar consultas:** archivos privados (incluido `server/daily-limit.js`) 404; páginas públicas 200; mensajes vacíos o de 501 caracteres 422; dos ataques con la frase exacta (bloqueados antes del contador); formulario 422 y 400. El contador en KV siguió **vacío**: las 3 consultas quedaron intactas para la prueba de Jocelyn.
+- **Prueba del profesor (hecha por Jocelyn, 5 de diciembre de 2026, límite 3):** 3 preguntas válidas contestadas por Gemini; la **4.ª recibió el mensaje exacto** "The assistant has answered all it can today. Come back tomorrow or use the contact form." Evidencia: `limite.png` (local, no se publica).
+- **Contador verificado en KV después de la prueba:** una sola clave, `count:2026-12-05` = **3** (exactamente las 3 consultas), con vencimiento automático el 8 de diciembre de 2026 a las 11:21 p. m. de Nueva York. **No se borró**; se volvió a leer después del deploy definitivo y seguía en 3.
+- **Configuración definitiva (5 de diciembre de 2026):**
+  - `wrangler.jsonc`: `CHAT_DAILY_LIMIT` de `"3"` a `"50"` (único cambio de código o configuración en este paso).
+  - Pruebas otra vez: formulario 20, Gemini 33, fuentes 20, barreras y límites 26, contador diario 26, build 5, formulario por HTTP en el servidor local 26 → **156 de 156**. El servidor local mostró `CHAT_DAILY_LIMIT ("50")` y se apagó al terminar.
+  - Deploy: versión **`baefb122-84f7-4573-9151-a5aac7d309b7`**, 100 % del tráfico. Bindings: `CHAT_COUNT` (KV), `ASSETS` y `CHAT_DAILY_LIMIT ("50")`. No se subieron archivos públicos nuevos (dist/ sin cambios).
+  - Secretos después del deploy: `CONTACT_TO`, `GEMINI_API_KEY` y `RESEND_API_KEY` siguen como **`secret_text`** (solo se revisaron nombres y tipos).
+  - Producción, sin llamar a Gemini ni enviar correos: página 200; chat GET 405, otro origen 403, texto plano 415, vacío 422, 501 caracteres 422; formulario GET 405 e inválido 422; `knowledge/*.md`, `server/*.js`, `worker.js`, `wrangler.jsonc`, `CONTEXT.md`, `.dev.vars`, `limite.png` y `chat1.png` → 404. El chat y el formulario siguen en la página.
+  - No se activó facturación ni se autorizó ningún gasto: Workers, KV y Gemini siguen en el nivel gratuito.
+- **Limitaciones conocidas (resumen para la auditoría):**
+  - El contador **no es atómico** y KV tiene **consistencia eventual** (60 s o más): el tope de 50 se puede superar por unas pocas consultas con visitas simultáneas o desde otras ubicaciones.
+  - El "día" es el de **Nueva York**; la cuota gratuita de Gemini se reinicia 3 horas después (Pacífico).
+  - Si KV falla, el chat queda **bloqueado** (no contesta) hasta que KV vuelva: se prefiere sin respuestas a sin control.
+  - El límite de 10 mensajes por conversación depende de una ficha firmada: sin ficha empieza otra conversación; reutilizar fichas o enviar preguntas simultáneas puede pasar el límite; la firma depende de `GEMINI_API_KEY` (ver "Límites obligatorios").
+  - Las barreras contra manipulación reducen el riesgo, **no son infalibles**.
+  - Cada pregunta es independiente (no se envía la conversación anterior): decisión temporal.
+  - Nivel gratuito de Gemini: según las condiciones del proveedor, Google puede usar los datos para mejorar sus productos. Eso es política de Google, **no** texto del sitio: el aviso visible solo dice "AI assistant · may make mistakes · messages are processed by Google Gemini." y "Please don't share personal or sensitive information."
+
+## REPORT.md y auditoría final (5 de diciembre de 2026)
+
+- **`REPORT.md`:** en inglés, primera persona, unas 690 palabras (incluye URL y referencias de código). Primera línea: la URL completa. Correcciones de Jocelyn aplicadas: `finances/` excluido de Cloudflare; el informe estará en GitHub **después del push**; encabezado "Guardrails and enforcement"; las cuatro pruebas obligatorias con la redacción de este registro (sin citas inventadas); aviso visible separado de la política de Google. Las 19 referencias a archivos y líneas apuntan al código actual. `build.mjs` impide publicarlo en Cloudflare.
+- **Auditoría (sin consultas a Gemini ni correos):**
+  - Sitio sin sesión: página 200; raíz 302 a la página; foto, 4 imágenes de proyectos, CV, `style.css`, `feedback.js`, `chat.css`, `chat.js`, `contact.js` y `eduai-impact` 200; en el navegador las 5 imágenes cargan, fuente Inter, botón Feedback presente, 0 errores en la consola.
+  - Enlaces externos: GitHub, Facebook y Google Fonts 200. Atlantis (403) y LinkedIn (999) bloquean las consultas automáticas; están presentes en la página, pero no se pudieron comprobar con curl.
+  - Formulario y chat: visibles en Cloudflare (sin `hidden`). En el repositorio ambos tienen `data-site="live" hidden`, así que el sitio de la clase los esconde. Hoy el sitio de la clase (GitHub Pages, 200) muestra la versión anterior al PR #185, sin formulario ni chat.
+  - Archivos privados: 33 rutas (`finances/`, `knowledge/`, `server/`, `worker.js`, `wrangler.jsonc`, `build.mjs`, `CONTEXT.md`, `REPORT.md`, `.gitignore`, `.dev.vars`, `.env`, capturas, mayúsculas, codificadas y con `..`) → todas 404.
+  - Secretos: `CONTACT_TO`, `GEMINI_API_KEY` y `RESEND_API_KEY` = `secret_text` (solo nombres y tipos). Versión `baefb122` al 100 % con `CHAT_DAILY_LIMIT ("50")`.
+  - Escaneo de credenciales: 0 claves o tokens en los archivos del commit, el diff pendiente, `dist/` y el sitio en vivo. En el historial de la carpeta, las únicas coincidencias fueron hashes de commits (falsos positivos). Único valor hexadecimal largo: el id del namespace KV (no es credencial). Correos: solo noreply de GitHub, `onboarding@resend.dev` y ejemplos.
+  - Git: rama `student/jocelyn-enid-rodriguez`; 7 archivos cambiados, **todos** en esta carpeta; 0 fuera. `finances/`, `dist/`, `.wrangler/`, `node_modules/`, `.dev.vars`, `.env*`, `/evidencias/` y las capturas están ignorados; ninguno está rastreado ni en el historial.
+  - PR #185: abierto, sin fusionar, no borrador; `Jocelynenid:student/jocelyn-enid-rodriguez` → `rodolfocapdevilla-au:main`; cabeza `9e0318c`, 19 archivos.
 
 ## GitHub
 
@@ -299,5 +378,7 @@ Marcas en el HTML:
 
 - **PR #185:** esperando revisión y merge del profesor.
 - **Formulario, validación y Resend (diapositivas 44 a 46):** subidos a GitHub en el PR #185 (rama `student/jocelyn-enid-rodriguez`) el 5 de diciembre de 2026, junto con este registro. El deploy se sincronizó con esos mismos archivos.
-- **Chat (diapositivas 54 a 66):** publicado (versión `f490b154`) y subido al PR #185. Falta la primera prueba real con Gemini, que hace Jocelyn: confirmar el formato de respuesta, las preguntas fuera de tema y "no lo sé" con el modelo real.
-- **Siguiente etapa:** contador diario con KV (después de verificar la conexión real).
+- **Chat (diapositivas 54 a 66):** publicado (versión `f490b154`), subido al PR #185 y verificado con Gemini real por Jocelyn. Prueba de 3,000 caracteres superada.
+- **Sin commit (7 archivos):** `.gitignore`, `CONTEXT.md`, `REPORT.md` (nuevo), `server/assistant.js`, `server/daily-limit.js` (nuevo), `worker.js` y `wrangler.jsonc`. El sitio en vivo ya tiene el límite **definitivo de 50** (versión `baefb122`); no hace falta otro deploy porque esos archivos no cambian lo publicado.
+- **No borrar:** el contador `count:2026-12-05` (vence solo) ni las capturas de evidencia (locales, ignoradas por git).
+- **Siguiente:** aprobación de la auditoría por Jocelyn → commit y push solo de esta carpeta → comprobar que el PR #185 muestre el nuevo commit, siga abierto y sin fusionar. No hacer merge ni cerrar el PR.

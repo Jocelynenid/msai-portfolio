@@ -9,6 +9,9 @@
 //   env.CONTACT_TO      único destinatario (el correo de la cuenta de Resend)
 //   env.GEMINI_API_KEY  clave de Google AI Studio (nivel gratuito) para el chat
 //
+// No secretos (wrangler.jsonc): env.CHAT_COUNT (KV del contador diario) y
+// env.CHAT_DAILY_LIMIT (consultas a Gemini por día para todo el sitio).
+//
 // Privacidad: no guarda ni registra los datos del visitante; solo los reenvía
 // a CONTACT_TO. Si Resend falla, se registra únicamente el código de estado.
 // Este archivo NO se publica como archivo estático: Cloudflare lo ejecuta.

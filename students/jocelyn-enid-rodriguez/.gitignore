@@ -13,3 +13,10 @@ contact*.png
 # Secretos locales de Wrangler (p. ej. la futura clave de Resend): nunca al repositorio.
 .dev.vars*
 .env*
+
+# Capturas académicas de las pruebas del chat (pueden mostrar datos de la cuenta): nunca al repositorio.
+chat*.png
+refusal.png
+secrets.png
+limite.png
+limit.png
