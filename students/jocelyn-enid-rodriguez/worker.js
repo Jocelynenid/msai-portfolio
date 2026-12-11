@@ -25,6 +25,9 @@ import { VIDEO_PATH, serveVideo } from './server/video-range.js';
 const MAX_BODY = 32 * 1024; // 32 KB: de sobra para 5,000 caracteres de mensaje.
 const RESEND_URL = 'https://api.resend.com/emails';
 const FROM = 'Jocelyn Portfolio <onboarding@resend.dev>';
+// Resend exige User-Agent en todas las peticiones; sin ella responde 403.
+// https://resend.com/docs/api-reference/introduction (sección "User-Agent")
+const USER_AGENT = 'portfolio-contact-form/1.0';
 const GENERIC_ERROR = 'Something went wrong. Please try again.';
 
 export default {
@@ -154,6 +157,7 @@ async function sendWithResend(values, env) {
       headers: {
         Authorization: `Bearer ${env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
+        'User-Agent': USER_AGENT,
       },
       body: JSON.stringify({
         from: FROM,
