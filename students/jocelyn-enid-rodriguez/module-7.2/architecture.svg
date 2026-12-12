@@ -3,7 +3,7 @@
   Portfolio Architecture
   Editable source. Render to PNG (2x) with headless Chrome, flags:
     headless=new, hide-scrollbars, force-device-scale-factor=2,
-    window-size=1800,1150, screenshot=architecture.png (input: architecture.svg)
+    window-size=1800,1150, screenshot=diagrama.png (input: architecture.svg)
   Based on repository files at commit 9b5ded3, deployed as Cloudflare version af207068 (2026-12-12). Secret values are intentionally omitted.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1150" viewBox="0 0 1800 1150"
